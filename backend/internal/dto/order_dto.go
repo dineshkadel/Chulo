@@ -92,28 +92,39 @@ type OrderDeliveryPersonSummary struct {
 	AvgRating    float64 `json:"avg_rating"`
 }
 
+type OrderPaymentSummary struct {
+	ID              uint       `json:"id"`
+	Method          string     `json:"method"`
+	Status          string     `json:"status"`
+	Amount          float64    `json:"amount"`
+	TransactionUUID string     `json:"transaction_uuid"`
+	TransactionCode string     `json:"transaction_code,omitempty"`
+	PaidAt          *time.Time `json:"paid_at,omitempty"`
+}
+
 type OrderResponse struct {
-	ID                   uint                        `json:"id"`
-	UserID               uint                        `json:"user_id"`
-	RestaurantID         uint                        `json:"restaurant_id"`
-	DeliveryPersonID     *uint                       `json:"delivery_person_id,omitempty"`
-	Status               string                      `json:"status"`
-	DeliveryAddress      string                      `json:"delivery_address"`
-	DeliveryLat          float64                     `json:"delivery_lat"`
-	DeliveryLng          float64                     `json:"delivery_lng"`
-	Subtotal             float64                     `json:"subtotal"`
-	DeliveryFee          float64                     `json:"delivery_fee"`
-	Tax                  float64                     `json:"tax"`
-	Total                float64                     `json:"total"`
-	PromoCode            string                      `json:"promo_code,omitempty"`
-	SpecialNotes         string                      `json:"special_notes,omitempty"`
-	EstimatedDeliveryMin int                         `json:"estimated_delivery_min"`
-	Items                []OrderItemResponse         `json:"items"`
+	ID                   uint                         `json:"id"`
+	UserID               uint                         `json:"user_id"`
+	RestaurantID         uint                         `json:"restaurant_id"`
+	DeliveryPersonID     *uint                        `json:"delivery_person_id,omitempty"`
+	Status               string                       `json:"status"`
+	DeliveryAddress      string                       `json:"delivery_address"`
+	DeliveryLat          float64                      `json:"delivery_lat"`
+	DeliveryLng          float64                      `json:"delivery_lng"`
+	Subtotal             float64                      `json:"subtotal"`
+	DeliveryFee          float64                      `json:"delivery_fee"`
+	Tax                  float64                      `json:"tax"`
+	Total                float64                      `json:"total"`
+	PromoCode            string                       `json:"promo_code,omitempty"`
+	SpecialNotes         string                       `json:"special_notes,omitempty"`
+	EstimatedDeliveryMin int                          `json:"estimated_delivery_min"`
+	Items                []OrderItemResponse          `json:"items"`
 	StatusHistory        []OrderStatusHistoryResponse `json:"status_history,omitempty"`
-	Restaurant           *OrderRestaurantSummary     `json:"restaurant,omitempty"`
-	Customer             *OrderCustomerSummary       `json:"customer,omitempty"`
-	DeliveryPerson       *OrderDeliveryPersonSummary `json:"delivery_person,omitempty"`
-	CreatedAt            time.Time                   `json:"created_at"`
-	UpdatedAt            time.Time                   `json:"updated_at"`
+	Restaurant           *OrderRestaurantSummary      `json:"restaurant,omitempty"`
+	Customer             *OrderCustomerSummary        `json:"customer,omitempty"`
+	DeliveryPerson       *OrderDeliveryPersonSummary  `json:"delivery_person,omitempty"`
+	Payment              *OrderPaymentSummary         `json:"payment,omitempty"`
+	CreatedAt            time.Time                    `json:"created_at"`
+	UpdatedAt            time.Time                    `json:"updated_at"`
 }
 
