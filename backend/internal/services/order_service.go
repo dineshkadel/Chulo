@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	ErrCannotCancelOrder    = errors.New("cannot cancel order: order has already been accepted by the kitchen")
-	ErrUnauthorizedOrderOp  = errors.New("you are not authorized to perform this operation on this order")
-	ErrInvalidOrderStatus   = errors.New("invalid order status requested")
+	ErrCannotCancelOrder   = errors.New("cannot cancel order: order has already been accepted by the kitchen")
+	ErrUnauthorizedOrderOp = errors.New("you are not authorized to perform this operation on this order")
+	ErrInvalidOrderStatus  = errors.New("invalid order status requested")
 )
 
 type OrderService interface {
@@ -160,7 +160,7 @@ func (s *orderService) CreateOrder(ctx context.Context, customerID uint, req dto
 		UserID:               customerID,
 		RestaurantID:         req.RestaurantID,
 		Status:               models.OrderStatusPlaced,
-		DeliveryAddressID:   req.DeliveryAddressID,
+		DeliveryAddressID:    req.DeliveryAddressID,
 		DeliveryLat:          req.DeliveryLat,
 		DeliveryLng:          req.DeliveryLng,
 		DeliveryAddress:      req.DeliveryAddress,
@@ -467,8 +467,6 @@ func (s *orderService) AdminAssignDeliveryPerson(ctx context.Context, adminUserI
 	return &resp, nil
 }
 
-// ─── Mapper ───────────────────────────────────────────────────────────────────
-
 func toOrderResponse(o *models.Order) dto.OrderResponse {
 	items := make([]dto.OrderItemResponse, len(o.Items))
 	for i, item := range o.Items {
@@ -532,6 +530,19 @@ func toOrderResponse(o *models.Order) dto.OrderResponse {
 		}
 	}
 
+	var paymentSummary *dto.OrderPaymentSummary
+	if o.Payment != nil && o.Payment.ID > 0 {
+		paymentSummary = &dto.OrderPaymentSummary{
+			ID:              o.Payment.ID,
+			Method:          o.Payment.Method,
+			Status:          string(o.Payment.Status),
+			Amount:          o.Payment.Amount,
+			TransactionUUID: o.Payment.TransactionUUID,
+			TransactionCode: o.Payment.TransactionCode,
+			PaidAt:          o.Payment.PaidAt,
+		}
+	}
+
 	return dto.OrderResponse{
 		ID:                   o.ID,
 		UserID:               o.UserID,
@@ -553,6 +564,7 @@ func toOrderResponse(o *models.Order) dto.OrderResponse {
 		Restaurant:           restSummary,
 		Customer:             custSummary,
 		DeliveryPerson:       dpSummary,
+		Payment:              paymentSummary,
 		CreatedAt:            o.CreatedAt,
 		UpdatedAt:            o.UpdatedAt,
 	}

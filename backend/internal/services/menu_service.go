@@ -73,7 +73,7 @@ func (s *menuService) CreateMenuItem(ctx context.Context, restaurantID uint, req
 	if req.IsAvailable != nil {
 		available = *req.IsAvailable
 	}
-	item := &models.MenuItem{RestaurantID: restaurantID, FoodCategoryID: req.FoodCategoryID, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description), Price: req.Price, ImageURL: imageURL, DietaryTags: strings.TrimSpace(req.DietaryTags), IsAvailable: available}
+	item := &models.MenuItem{RestaurantID: restaurantID, FoodCategoryID: req.FoodCategoryID, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description), Price: req.Price, ImageURL: imageURL, DietaryTags: formatPostgresArray(req.DietaryTags), IsAvailable: available}
 	if err := s.repo.CreateMenuItem(ctx, item); err != nil {
 		return nil, err
 	}
@@ -95,7 +95,11 @@ func (s *menuService) UpdateMenuItem(ctx context.Context, restaurantID, id uint,
 	if req.IsAvailable != nil {
 		available = *req.IsAvailable
 	}
-	item := &models.MenuItem{FoodCategoryID: req.FoodCategoryID, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description), Price: req.Price, ImageURL: imageURL, DietaryTags: strings.TrimSpace(req.DietaryTags), IsAvailable: available}
+	dietaryTags := current.DietaryTags
+	if strings.TrimSpace(req.DietaryTags) != "" {
+		dietaryTags = formatPostgresArray(req.DietaryTags)
+	}
+	item := &models.MenuItem{FoodCategoryID: req.FoodCategoryID, Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description), Price: req.Price, ImageURL: imageURL, DietaryTags: dietaryTags, IsAvailable: available}
 	return s.repo.UpdateMenuItem(ctx, restaurantID, id, item)
 }
 

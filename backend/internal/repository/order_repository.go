@@ -87,6 +87,7 @@ func (r *orderRepository) GetOrderByID(ctx context.Context, id uint) (*models.Or
 		Preload("Restaurant").
 		Preload("User").
 		Preload("DeliveryPerson.User").
+		Preload("Payment").
 		Preload("StatusHistory", func(db *gorm.DB) *gorm.DB {
 			return db.Order("order_status_histories.created_at asc")
 		}).
@@ -122,6 +123,7 @@ func (r *orderRepository) GetOrdersByCustomer(ctx context.Context, customerID ui
 		Preload("Items").
 		Preload("Restaurant").
 		Preload("DeliveryPerson.User").
+		Preload("Payment").
 		Preload("StatusHistory", func(db *gorm.DB) *gorm.DB {
 			return db.Order("order_status_histories.created_at asc")
 		}).
@@ -154,6 +156,7 @@ func (r *orderRepository) GetOrdersByRestaurant(ctx context.Context, restaurantI
 		Preload("Items").
 		Preload("User").
 		Preload("DeliveryPerson.User").
+		Preload("Payment").
 		Preload("StatusHistory", func(db *gorm.DB) *gorm.DB {
 			return db.Order("order_status_histories.created_at asc")
 		}).
@@ -186,6 +189,7 @@ func (r *orderRepository) GetOrdersByDeliveryPerson(ctx context.Context, deliver
 		Preload("Items").
 		Preload("Restaurant").
 		Preload("User").
+		Preload("Payment").
 		Preload("StatusHistory", func(db *gorm.DB) *gorm.DB {
 			return db.Order("order_status_histories.created_at asc")
 		}).
@@ -219,6 +223,7 @@ func (r *orderRepository) GetAllOrders(ctx context.Context, status string, limit
 		Preload("Restaurant").
 		Preload("User").
 		Preload("DeliveryPerson.User").
+		Preload("Payment").
 		Preload("StatusHistory", func(db *gorm.DB) *gorm.DB {
 			return db.Order("order_status_histories.created_at asc")
 		}).
@@ -278,6 +283,19 @@ func (r *orderRepository) UpdateOrderStatus(ctx context.Context, orderID uint, f
 		}
 		if err := tx.Create(&history).Error; err != nil {
 			return err
+		}
+
+		// Auto-complete Cash on Delivery payment when order is delivered
+		if toStatus == models.OrderStatusDelivered {
+			if err := tx.Model(&models.Payment{}).
+				Where("order_id = ? AND method = ? AND status = ?", orderID, "COD", models.PaymentStatusPending).
+				Updates(map[string]any{
+					"status":     models.PaymentStatusCompleted,
+					"paid_at":    now,
+					"updated_at": now,
+				}).Error; err != nil {
+				return err
+			}
 		}
 
 		return nil

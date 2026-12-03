@@ -46,3 +46,5 @@ frontendalreadybuilt
 
 backend/cmd
 backend/internal/seed
+!backend/internal/seed/
+!backend/internal/seed/seed_test.go

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -70,6 +71,7 @@ func main() {
 	deliveryPersonRepo := repository.NewDeliveryPersonRepository(db)
 	deliveryPersonAuthService := services.NewDeliveryPersonAuthService(deliveryPersonRepo, jwtSecret)
 	deliveryPersonAuthHandler := handlers.NewDeliveryPersonAuthHandler(deliveryPersonAuthService)
+	deliveryPersonHandler := handlers.NewDeliveryPersonHandler(db)
 	deliveryPersonAuthMiddleware := appMiddleware.DeliveryPersonAuthMiddleware(deliveryPersonAuthService)
 
 	menuRepo := repository.NewMenuRepository(db)
@@ -79,6 +81,13 @@ func main() {
 	orderRepo := repository.NewOrderRepository(db)
 	orderService := services.NewOrderService(orderRepo)
 	orderHandler := handlers.NewOrderHandler(orderService)
+
+	paymentRepo := repository.NewPaymentRepository(db)
+	paymentService := services.NewPaymentService(paymentRepo, orderRepo)
+	paymentHandler := handlers.NewPaymentHandler(paymentService)
+
+	// Background worker to auto-cancel PLACED orders after 10 minutes without restaurant acceptance
+	services.StartAutoCancelWorker(context.Background(), db)
 
 	adminCustomerRepo := repository.NewAdminCustomerRepository(db)
 	adminCustomerService := services.NewAdminCustomerService(adminCustomerRepo)
@@ -190,6 +199,18 @@ func main() {
 			})
 		})
 
+		// Payments (eSewa & Cash on Delivery - allowed once restaurant accepts)
+		v1.Route("/payments", func(payments chi.Router) {
+			payments.Post("/esewa/verify", paymentHandler.VerifyEsewa)
+
+			payments.Group(func(cust chi.Router) {
+				cust.Use(authMiddleware)
+				cust.Post("/esewa/initiate", paymentHandler.InitiateEsewa)
+				cust.Post("/cod", paymentHandler.SelectCOD)
+				cust.Get("/orders/{orderID}", paymentHandler.GetPaymentStatus)
+			})
+		})
+
 		// Global food categories are public to read and admin-managed to edit.
 		v1.Get("/food-categories", menuHandler.ListCategories)
 		v1.Group(func(admin chi.Router) {
@@ -198,10 +219,6 @@ func main() {
 			admin.Post("/food-categories", menuHandler.CreateCategory)
 			admin.Patch("/food-categories/{categoryID}", menuHandler.UpdateCategory)
 			admin.Delete("/food-categories/{categoryID}", menuHandler.DeleteCategory)
-			admin.Get("/orders", orderHandler.GetAllOrders)
-			admin.Get("/orders/{id}", orderHandler.GetOrderByID)
-			admin.Patch("/orders/{id}/status", orderHandler.AdminUpdateOrderStatus)
-			admin.Patch("/orders/{id}/assign", orderHandler.AdminAssignDeliveryPerson)
 		})
 
 		// Admin management endpoints
@@ -233,16 +250,26 @@ func main() {
 			admin.Get("/orders/{id}", orderHandler.GetOrderByID)
 			admin.Patch("/orders/{id}/status", orderHandler.AdminUpdateOrderStatus)
 			admin.Patch("/orders/{id}/assign", orderHandler.AdminAssignDeliveryPerson)
+
+			// Delivery Persons verification & CRUD
+			admin.Get("/delivery-persons", deliveryPersonHandler.AdminListDeliveryPersons)
+			admin.Post("/delivery-persons", deliveryPersonHandler.AdminCreateDeliveryPerson)
+			admin.Put("/delivery-persons/{id}", deliveryPersonHandler.AdminUpdateDeliveryPerson)
+			admin.Patch("/delivery-persons/{id}/verify", deliveryPersonHandler.AdminVerifyDeliveryPerson)
+			admin.Patch("/delivery-persons/{id}/suspend", deliveryPersonHandler.AdminToggleSuspendDeliveryPerson)
+			admin.Delete("/delivery-persons/{id}", deliveryPersonHandler.AdminDeleteDeliveryPerson)
 		})
 
 		// Delivery person authentication, profile and order routes
 		v1.Route("/delivery-persons", func(delivery chi.Router) {
+			delivery.With(authMiddleware).Get("/check", deliveryPersonHandler.CheckIsRider)
 			delivery.Post("/auth/register", deliveryPersonAuthHandler.Register)
 			delivery.Post("/auth/login", deliveryPersonAuthHandler.Login)
 			delivery.Post("/auth/refresh", deliveryPersonAuthHandler.RefreshToken)
 			delivery.Group(func(protected chi.Router) {
 				protected.Use(deliveryPersonAuthMiddleware)
 				protected.Get("/me", deliveryPersonAuthHandler.GetMe)
+				protected.Put("/me/details", deliveryPersonHandler.UpdateMyDetails)
 				protected.Get("/orders", orderHandler.GetDeliveryOrders)
 				protected.Patch("/orders/{id}/status", orderHandler.UpdateDeliveryOrderStatus)
 			})

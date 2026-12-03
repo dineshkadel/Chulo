@@ -36,7 +36,7 @@ type Restaurant struct {
 	OsmPlaceID int64  `gorm:"type:bigint" json:"osm_place_id,omitempty"`
 	OsmType    string `gorm:"type:varchar(20)" json:"osm_type,omitempty"` // "node", "way", "relation"
 
-	IsActive bool `gorm:"not null;default:true;index" json:"is_active"`
+	IsActive bool `gorm:"not null;default:false;index" json:"is_active"`
 
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`

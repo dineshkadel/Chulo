@@ -64,6 +64,7 @@ type Order struct {
 	Items          []OrderItem          `gorm:"foreignKey:OrderID" json:"items,omitempty"`
 	StatusHistory  []OrderStatusHistory `gorm:"foreignKey:OrderID" json:"status_history,omitempty"`
 	Review         *Review              `gorm:"foreignKey:OrderID" json:"review,omitempty"`
+	Payment        *Payment             `gorm:"foreignKey:OrderID" json:"payment,omitempty"`
 }
 
 // OrderItem represents a single line item within an order with price snapshot.

@@ -21,8 +21,6 @@ func NewOrderHandler(orderService services.OrderService) *OrderHandler {
 	return &OrderHandler{orderService: orderService}
 }
 
-// ─── Customer Handlers ────────────────────────────────────────────────────────
-
 func (h *OrderHandler) QuoteFee(w http.ResponseWriter, r *http.Request) {
 	var req dto.QuoteDeliveryFeeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -337,8 +335,6 @@ func (h *OrderHandler) AdminAssignDeliveryPerson(w http.ResponseWriter, r *http.
 	dto.WriteJSON(w, http.StatusOK, order, nil)
 }
 
-// ─── Error Handling ───────────────────────────────────────────────────────────
-
 func handleOrderError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, services.ErrInvalidInput):
@@ -363,4 +359,3 @@ func handleOrderError(w http.ResponseWriter, err error) {
 		dto.WriteError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected order processing error occurred", err.Error())
 	}
 }
-
