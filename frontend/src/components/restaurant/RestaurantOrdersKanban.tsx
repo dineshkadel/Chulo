@@ -55,6 +55,27 @@ function playChime() {
   }
 }
 
+function PendingCountdown({ createdAt }: { createdAt: string }) {
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  const deadlineMs = new Date(createdAt).getTime() + 10 * 60 * 1000
+  const remainingSec = Math.max(0, Math.floor((deadlineMs - nowMs) / 1000))
+  const mins = Math.floor(remainingSec / 60)
+  const secs = remainingSec % 60
+
+  return (
+    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+      <Clock size={11} />
+      {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+    </span>
+  )
+}
+
 export function RestaurantOrdersKanban() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
@@ -512,7 +533,10 @@ export function RestaurantOrdersKanban() {
                         {formatDateTime(order.created_at)}
                       </td>
                       <td className="py-3.5 px-4">
-                        <OrderStatusBadge status={order.status} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <OrderStatusBadge status={order.status} />
+                          {order.status === 'PLACED' && <PendingCountdown createdAt={order.created_at} />}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -680,11 +704,17 @@ function OrderDetailsModal({
         {/* Header */}
         <div className="p-5 border-b border-stone-200 flex items-center justify-between bg-[#fffbf6]">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h3 className="font-black text-xl text-[var(--ink)]" style={{ fontFamily: "'Playfair Display', Georgia, serif" }}>
                 Order #CH-{order.id}
               </h3>
               <OrderStatusBadge status={order.status} />
+              {order.status === 'PLACED' && <PendingCountdown createdAt={order.created_at} />}
+              {order.payment && (
+                <span className="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[11px] font-bold">
+                  {order.payment.method === 'COD' ? 'Cash on Delivery' : 'eSewa'} · {order.payment.status}
+                </span>
+              )}
             </div>
             <p className="text-xs text-stone-500 mt-1">
               Placed on {formatDateTime(order.created_at)}

@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import L from 'leaflet'
 import {
   CheckCircle2,
   Clock,
@@ -11,8 +12,11 @@ import {
   Phone,
   MapPin,
   Utensils,
+  Wallet,
+  Banknote,
 } from 'lucide-react'
 import { getOrder, cancelOrder } from '../../api/orders'
+import { initiateEsewaPayment, selectCashOnDelivery, submitEsewaForm } from '../../api/payments'
 import type { Order, OrderStatus } from '../../types/order'
 import { OrderStatusBadge } from './OrderStatusBadge'
 import { formatCurrency, formatDateTime } from '../../utils/format'
@@ -40,7 +44,40 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
   const [cancelling, setCancelling] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [showCancelPrompt, setShowCancelPrompt] = useState(false)
+  const [payingMethod, setPayingMethod] = useState<'ESEWA' | 'COD' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (order?.status !== 'PLACED') return
+    const timer = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [order?.status])
+
+  const handlePayWithEsewa = async () => {
+    try {
+      setPayingMethod('ESEWA')
+      setError(null)
+      const res = await initiateEsewaPayment(orderId)
+      submitEsewaForm(res.form)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to start eSewa payment')
+      setPayingMethod(null)
+    }
+  }
+
+  const handleSelectCOD = async () => {
+    try {
+      setPayingMethod('COD')
+      setError(null)
+      await selectCashOnDelivery(orderId)
+      await fetchCurrentOrder(false)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to select Cash on Delivery')
+    } finally {
+      setPayingMethod(null)
+    }
+  }
 
   const fetchCurrentOrder = useCallback(async (isPolling = false) => {
     try {
@@ -91,6 +128,12 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
 
   // Customer can cancel ONLY before ACCEPTED (i.e. strictly when PLACED)
   const canCancel = currentStatus === 'PLACED'
+  const isPayableStage =
+    currentStatus === 'ACCEPTED' ||
+    currentStatus === 'PREPARING' ||
+    currentStatus === 'READY' ||
+    currentStatus === 'ASSIGNED' ||
+    currentStatus === 'PICKED_UP'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
@@ -153,8 +196,9 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
                       </h4>
                       <p className="text-xs text-stone-600 mt-0.5">
                         {currentStatus === 'CANCELLED'
-                          ? 'This order was cancelled by you before kitchen preparation.'
-                          : 'The restaurant was unable to fulfill this order at this time.'}
+                          ? 'This order was cancelled before kitchen preparation.'
+                          : order.status_history?.find((h) => h.status === 'REJECTED')?.notes ||
+                            'The restaurant did not accept this order within the 10-minute window.'}
                       </p>
                     </div>
                   </div>
@@ -183,21 +227,19 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
                           {/* Vertical line connecting steps */}
                           {idx < LIFECYCLE_STEPS.length - 1 && (
                             <div
-                              className={`absolute left-4 top-8 bottom-0 w-0.5 -mb-4 transition-colors ${
-                                isCompleted ? 'bg-emerald-500' : 'bg-stone-200'
-                              }`}
+                              className={`absolute left-4 top-8 bottom-0 w-0.5 -mb-4 transition-colors ${isCompleted ? 'bg-emerald-500' : 'bg-stone-200'
+                                }`}
                             />
                           )}
 
                           {/* Node Icon */}
                           <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 z-10 transition-all ${
-                              isCompleted
+                            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 z-10 transition-all ${isCompleted
                                 ? 'bg-emerald-500 text-white shadow-xs'
                                 : isCurrent
-                                ? 'bg-[var(--red)] text-white ring-4 ring-red-100 shadow-sm animate-pulse'
-                                : 'bg-stone-100 text-stone-400 border border-stone-200'
-                            }`}
+                                  ? 'bg-[var(--red)] text-white ring-4 ring-red-100 shadow-sm animate-pulse'
+                                  : 'bg-stone-100 text-stone-400 border border-stone-200'
+                              }`}
                           >
                             <Icon size={16} />
                           </div>
@@ -206,9 +248,8 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
                           <div className="min-w-0 flex-1 pt-0.5">
                             <div className="flex items-center justify-between">
                               <h5
-                                className={`text-sm font-bold ${
-                                  isCurrent ? 'text-[var(--red)]' : isCompleted ? 'text-emerald-900' : 'text-stone-400'
-                                }`}
+                                className={`text-sm font-bold ${isCurrent ? 'text-[var(--red)]' : isCompleted ? 'text-emerald-900' : 'text-stone-400'
+                                  }`}
                               >
                                 {step.label}
                               </h5>
@@ -231,6 +272,123 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
                   </div>
                 </div>
               )}
+
+              {/* ─── PAYMENT SECTION (eSewa & Cash on Delivery once accepted) ─── */}
+              {currentStatus === 'PLACED' && (() => {
+                const deadlineMs = new Date(order.created_at).getTime() + 10 * 60 * 1000
+                const remainingSec = Math.max(0, Math.floor((deadlineMs - nowMs) / 1000))
+                const mins = Math.floor(remainingSec / 60)
+                const secs = remainingSec % 60
+                const countdown = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+                return (
+                  <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/70 text-xs text-amber-900 flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <Clock size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold m-0">Waiting for restaurant acceptance</p>
+                        <p className="m-0 mt-0.5 text-amber-800">
+                          Orders not accepted within 10 minutes are automatically rejected. Once accepted, you can pay with <strong>eSewa</strong> or <strong>Cash on Delivery</strong>.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold text-xs px-2.5 py-1 rounded-lg bg-amber-200/70 text-amber-950">
+                      {remainingSec > 0 ? countdown : '00:00'}
+                    </span>
+                  </div>
+                )
+              })()}
+
+              {!isTerminalNegative && currentStatus !== 'PLACED' && (
+                <div className="p-5 rounded-2xl border border-stone-200 bg-[#fffdfa] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
+                      <Wallet size={14} className="text-[var(--red)]" /> Payment Method
+                    </span>
+                    {order.payment?.status === 'COMPLETED' ? (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                        Paid ({order.payment.method === 'COD' ? 'Cash on Delivery' : 'eSewa'})
+                      </span>
+                    ) : order.payment?.method === 'COD' ? (
+                      <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                        Cash on Delivery Selected
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-full bg-red-100 text-[var(--red)] text-[11px] font-bold animate-pulse">
+                        Payment Required
+                      </span>
+                    )}
+                  </div>
+
+                  {order.payment?.status === 'COMPLETED' ? (
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                        <span>
+                          <strong>{formatCurrency(order.payment.amount)}</strong> paid via{' '}
+                          {order.payment.method === 'COD' ? 'Cash on Delivery' : 'eSewa'}
+                          {order.payment.transaction_code ? ` (Ref: ${order.payment.transaction_code})` : ''}
+                        </span>
+                      </div>
+                    </div>
+                  ) : order.payment?.method === 'COD' ? (
+                    <div className="space-y-2.5">
+                      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
+                        <Banknote size={16} className="text-amber-600 shrink-0" />
+                        <span>
+                          Please keep <strong>{formatCurrency(order.total)}</strong> ready to pay the delivery rider in cash.
+                        </span>
+                      </div>
+                      {isPayableStage && (
+                        <button
+                          type="button"
+                          onClick={handlePayWithEsewa}
+                          disabled={payingMethod !== null}
+                          className="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline cursor-pointer disabled:opacity-50"
+                        >
+                          {payingMethod === 'ESEWA' ? 'Redirecting to eSewa...' : 'Switch to eSewa Online Payment'}
+                        </button>
+                      )}
+                    </div>
+                  ) : isPayableStage ? (
+                    <div className="space-y-3">
+                      <p className="text-xs text-stone-600 m-0">
+                        The restaurant has accepted your order! Choose how you would like to pay <strong>{formatCurrency(order.total)}</strong>:
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={handlePayWithEsewa}
+                          disabled={payingMethod !== null}
+                          className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          {payingMethod === 'ESEWA' ? (
+                            <RefreshCw size={14} className="animate-spin" />
+                          ) : (
+                            <Wallet size={14} />
+                          )}
+                          {payingMethod === 'ESEWA' ? 'Redirecting...' : 'Pay with eSewa'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSelectCOD}
+                          disabled={payingMethod !== null}
+                          className="py-3 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          {payingMethod === 'COD' ? (
+                            <RefreshCw size={14} className="animate-spin" />
+                          ) : (
+                            <Banknote size={14} />
+                          )}
+                          {payingMethod === 'COD' ? 'Confirming...' : 'Cash on Delivery'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+
+              {/* ─── LIVE ROUTE MAP (Restaurant + Customer Pins) ─── */}
+              <OrderRouteMap order={order} />
 
               {/* Delivery Partner Details (Shown when ASSIGNED / PICKED_UP / DELIVERED) */}
               {order.delivery_person && (
@@ -393,6 +551,98 @@ export function OrderTrackerModal({ orderId, onClose, onOrderUpdated }: OrderTra
             </div>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+function OrderRouteMap({ order }: { order: Order }) {
+  const mapRef = useRef<HTMLDivElement>(null)
+  const restLat = order.restaurant?.latitude
+  const restLng = order.restaurant?.longitude
+  const custLat = order.delivery_lat
+  const custLng = order.delivery_lng
+
+  const hasRestCoords = Boolean(restLat && restLng && restLat !== 0 && restLng !== 0)
+  const hasCustCoords = Boolean(custLat && custLng && custLat !== 0 && custLng !== 0)
+
+  useEffect(() => {
+    if (!mapRef.current || (!hasRestCoords && !hasCustCoords)) return
+
+    const centerLat = hasCustCoords ? custLat : restLat!
+    const centerLng = hasCustCoords ? custLng : restLng!
+
+    const map = L.map(mapRef.current, {
+      center: [centerLat, centerLng],
+      zoom: 14,
+      zoomControl: true,
+      attributionControl: false,
+    })
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+    }).addTo(map)
+
+    const points: L.LatLngExpression[] = []
+
+    if (hasRestCoords && restLat && restLng) {
+      const restIcon = L.divIcon({
+        className: 'tracker-rest-pin',
+        html: `<div style="width:30px;height:30px;background:#d97706;border:2px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);font-size:14px;">🍴</div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      })
+      L.marker([restLat, restLng], { icon: restIcon })
+        .addTo(map)
+        .bindPopup(`<b>${order.restaurant?.name || 'Restaurant'}</b><br/>Kitchen Location`)
+      points.push([restLat, restLng])
+    }
+
+    if (hasCustCoords) {
+      const custIcon = L.divIcon({
+        className: 'tracker-cust-pin',
+        html: `<div style="width:30px;height:30px;background:#d84315;border:2px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);font-size:14px;">📍</div>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      })
+      L.marker([custLat, custLng], { icon: custIcon })
+        .addTo(map)
+        .bindPopup(`<b>Delivery Location</b><br/>${order.delivery_address}`)
+      points.push([custLat, custLng])
+    }
+
+    if (points.length === 2) {
+      L.polyline(points, {
+        color: '#d84315',
+        weight: 2.5,
+        opacity: 0.75,
+        dashArray: '6, 6',
+      }).addTo(map)
+      map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 15 })
+    }
+
+    const timer = setTimeout(() => map.invalidateSize(), 200)
+    return () => {
+      clearTimeout(timer)
+      map.remove()
+    }
+  }, [hasRestCoords, hasCustCoords, restLat, restLng, custLat, custLng, order.restaurant?.name, order.delivery_address])
+
+  if (!hasRestCoords && !hasCustCoords) return null
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-bold text-stone-700 flex items-center gap-1.5">
+          <MapPin size={14} className="text-[var(--red)]" /> Delivery Route Map
+        </span>
+        <div className="flex items-center gap-3 text-[11px] text-stone-500">
+          {hasRestCoords && <span className="flex items-center gap-1">🍴 Kitchen</span>}
+          {hasCustCoords && <span className="flex items-center gap-1">📍 Your Pin</span>}
+        </div>
+      </div>
+      <div className="rounded-2xl overflow-hidden border border-stone-200 bg-stone-100">
+        <div ref={mapRef} className="h-44 w-full z-0" />
       </div>
     </div>
   )

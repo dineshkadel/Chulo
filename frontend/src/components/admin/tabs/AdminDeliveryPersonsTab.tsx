@@ -1,236 +1,500 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
+  Ban,
   Bike,
-  MapPin,
-  Power,
-  Search,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Pencil,
+  Plus,
+  RefreshCw,
   ShieldCheck,
-  Star,
+  Trash2,
+  XCircle,
 } from 'lucide-react'
+import {
+  adminCreateDeliveryPerson,
+  adminDeleteDeliveryPerson,
+  adminListDeliveryPersons,
+  adminToggleSuspendDeliveryPerson,
+  adminUpdateDeliveryPerson,
+  adminVerifyDeliveryPerson,
+  type AdminDeliveryPersonItem,
+} from '../../../api/deliveryApi'
 
-interface DeliveryPersonRecord {
-  id: number
-  name: string
+type RiderFormState = {
+  display_name: string
+  email: string
+  password: string
   phone: string
-  vehicle: string
-  lat: number
-  lng: number
-  is_available: boolean
-  is_verified: boolean
-  current_order_id?: string
-  completed_deliveries: number
-  rating: number
-  status: 'available' | 'delivering' | 'offline'
+  vehicle_type: 'BIKE' | 'SCOOTER' | 'BICYCLE'
+  license_plate: string
+  license_number: string
+  citizenship_number: string
 }
 
-const INITIAL_RIDERS: DeliveryPersonRecord[] = [
-  { id: 101, name: 'Dipesh Shrestha', phone: '+977 9841998877', vehicle: 'Honda Shine (BA 45 PA 1234)', lat: 27.7172, lng: 85.324, is_available: true, is_verified: true, completed_deliveries: 142, rating: 4.8, status: 'available' },
-  { id: 102, name: 'Kiran Gurung', phone: '+977 9812443322', vehicle: 'Yamaha FZ (BA 52 PA 5678)', lat: 27.7008, lng: 85.315, is_available: false, is_verified: true, current_order_id: '#ORD-1093', completed_deliveries: 98, rating: 4.9, status: 'delivering' },
-  { id: 103, name: 'Anil Tamang', phone: '+977 9803112244', vehicle: 'TVS NTORQ (BA 67 PA 9900)', lat: 27.6915, lng: 85.321, is_available: true, is_verified: true, completed_deliveries: 215, rating: 4.7, status: 'available' },
-  { id: 104, name: 'Suman Basnet', phone: '+977 9866001122', vehicle: 'Hero Splendor (BA 22 PA 4455)', lat: 27.721, lng: 85.309, is_available: false, is_verified: true, current_order_id: '#ORD-1092', completed_deliveries: 64, rating: 4.6, status: 'delivering' },
-  { id: 105, name: 'Ramesh Chaudhary', phone: '+977 9841009988', vehicle: 'Bajaj Pulsar (BA 34 PA 7788)', lat: 27.6744, lng: 85.312, is_available: false, is_verified: false, completed_deliveries: 12, rating: 4.5, status: 'offline' },
-]
+const emptyForm: RiderFormState = {
+  display_name: '',
+  email: '',
+  password: '',
+  phone: '',
+  vehicle_type: 'BIKE',
+  license_plate: '',
+  license_number: '',
+  citizenship_number: '',
+}
 
 export function AdminDeliveryPersonsTab() {
-  const [riders, setRiders] = useState<DeliveryPersonRecord[]>(INITIAL_RIDERS)
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'delivering' | 'offline'>('all')
+  const [riders, setRiders] = useState<AdminDeliveryPersonItem[]>([])
+  const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [actingId, setActingId] = useState<number | null>(null)
+  const [expandedId, setExpandedId] = useState<number | null>(null)
 
-  const availableCount = riders.filter((r) => r.status === 'available').length
-  const deliveringCount = riders.filter((r) => r.status === 'delivering').length
-  const offlineCount = riders.filter((r) => r.status === 'offline').length
+  const [modalMode, setModalMode] = useState<'add' | 'edit' | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [form, setForm] = useState<RiderFormState>(emptyForm)
+  const [saving, setSaving] = useState(false)
 
-  const filtered = riders.filter((r) => {
-    const matchSearch =
-      r.name.toLowerCase().includes(search.toLowerCase()) ||
-      r.phone.includes(search) ||
-      r.vehicle.toLowerCase().includes(search.toLowerCase())
-    if (!matchSearch) return false
-    if (statusFilter === 'all') return true
-    return r.status === statusFilter
-  })
+  const loadRiders = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError(null)
+      const list = await adminListDeliveryPersons(filter)
+      setRiders(list)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load delivery riders')
+    } finally {
+      setLoading(false)
+    }
+  }, [filter])
 
-  const toggleAvailability = (id: number) => {
-    setRiders((prev) =>
-      prev.map((r) => {
-        if (r.id === id) {
-          const nextAvail = !r.is_available
-          return {
-            ...r,
-            is_available: nextAvail,
-            status: nextAvail ? 'available' : 'offline',
-          }
-        }
-        return r
-      })
-    )
+  useEffect(() => {
+    void loadRiders()
+  }, [loadRiders])
+
+  const handleVerify = async (id: number, status: 'APPROVED' | 'REJECTED') => {
+    let reason: string | undefined
+    if (status === 'REJECTED') {
+      reason = window.prompt('Enter rejection reason (optional):') ?? undefined
+    }
+    try {
+      setActingId(id)
+      await adminVerifyDeliveryPerson(id, status, reason)
+      await loadRiders()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update verification')
+    } finally {
+      setActingId(null)
+    }
+  }
+
+  const handleToggleSuspend = async (id: number) => {
+    try {
+      setActingId(id)
+      await adminToggleSuspendDeliveryPerson(id)
+      await loadRiders()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to toggle suspend')
+    } finally {
+      setActingId(null)
+    }
+  }
+
+  const handleDelete = async (id: number, name: string) => {
+    if (!window.confirm(`Delete delivery rider "${name}"?`)) return
+    try {
+      setActingId(id)
+      await adminDeleteDeliveryPerson(id)
+      await loadRiders()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to delete rider')
+    } finally {
+      setActingId(null)
+    }
+  }
+
+  const openAdd = () => {
+    setForm(emptyForm)
+    setEditingId(null)
+    setModalMode('add')
+  }
+
+  const openEdit = (r: AdminDeliveryPersonItem) => {
+    const vt = (r.vehicle_type === 'SCOOTER' || r.vehicle_type === 'BICYCLE' ? r.vehicle_type : 'BIKE')
+    setForm({
+      display_name: r.display_name || '',
+      email: r.email || '',
+      password: '',
+      phone: r.phone || '',
+      vehicle_type: vt,
+      license_plate: r.license_plate || '',
+      license_number: r.license_number || '',
+      citizenship_number: r.citizenship_number || '',
+    })
+    setEditingId(r.id)
+    setModalMode('edit')
+  }
+
+  const handleSaveForm = async (e: FormEvent) => {
+    e.preventDefault()
+    try {
+      setSaving(true)
+      setError(null)
+      if (modalMode === 'add') {
+        await adminCreateDeliveryPerson(form)
+      } else if (modalMode === 'edit' && editingId !== null) {
+        await adminUpdateDeliveryPerson(editingId, {
+          display_name: form.display_name,
+          phone: form.phone,
+          vehicle_type: form.vehicle_type,
+          license_plate: form.license_plate,
+          license_number: form.license_number,
+          citizenship_number: form.citizenship_number,
+        })
+      }
+      setModalMode(null)
+      await loadRiders()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to save rider')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <div className="space-y-6">
-      {/* Fleet quick summary stats */}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-          <span className="text-xs font-bold text-stone-500">Total Registered Fleet</span>
-          <p className="mt-1 text-2xl font-black text-[var(--ink)]">{riders.length}</p>
-          <span className="text-[11px] text-stone-400">All registered riders</span>
-        </div>
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
-          <span className="text-xs font-bold text-emerald-800">Available for Dispatch</span>
-          <p className="mt-1 text-2xl font-black text-emerald-700">{availableCount}</p>
-          <span className="text-[11px] text-emerald-600 font-medium">Auto-assign eligible</span>
-        </div>
-        <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-4 shadow-xs">
-          <span className="text-xs font-bold text-purple-800">In Transit Delivering</span>
-          <p className="mt-1 text-2xl font-black text-purple-700">{deliveringCount}</p>
-          <span className="text-[11px] text-purple-600 font-medium">Fulfilling active trips</span>
-        </div>
-        <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4 shadow-xs">
-          <span className="text-xs font-bold text-stone-600">Offline / Off Duty</span>
-          <p className="mt-1 text-2xl font-black text-stone-700">{offlineCount}</p>
-          <span className="text-[11px] text-stone-500 font-medium">Not currently dispatchable</span>
-        </div>
-      </div>
-
-      {/* Filter and search bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="m-0 text-lg font-bold text-[var(--ink)]">Delivery Partner Roster</h2>
-          <p className="m-0 text-xs text-stone-500">Live GPS tracking and status management for delivery personnel</p>
+          <h2 className="text-2xl font-black text-[var(--ink)] m-0" style={{ fontFamily: "'Playfair Display', Georgia, serif" }}>
+            Delivery Riders & Verification
+          </h2>
+          <p className="text-xs text-stone-500 m-0 mt-1">
+            Approve, add, edit, suspend, or remove delivery riders.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input
-              type="search"
-              placeholder="Search rider name, phone, plate..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-10 w-60 sm:w-64 rounded-xl border border-stone-200 bg-white pl-9 pr-3 text-xs focus:border-[var(--red)] focus:outline-none shadow-xs"
-            />
-          </div>
-
-          <div className="flex items-center rounded-xl border border-stone-200 bg-white p-1 text-xs font-semibold shadow-xs">
-            {(['all', 'available', 'delivering', 'offline'] as const).map((filter) => (
-              <button
-                key={filter}
-                type="button"
-                onClick={() => setStatusFilter(filter)}
-                className={`rounded-lg px-3 py-1.5 capitalize transition-colors cursor-pointer ${
-                  statusFilter === filter
-                    ? 'bg-[var(--red)] text-white'
-                    : 'text-stone-600 hover:text-[var(--ink)]'
-                }`}
-              >
-                {filter}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                filter === tab
+                  ? 'bg-[var(--ink)] text-white'
+                  : 'bg-white border border-[var(--line)] text-stone-600 hover:bg-stone-50'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => void loadRiders()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--line)] bg-white text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[var(--red)] text-white text-xs font-bold hover:bg-[#b83b20] cursor-pointer"
+          >
+            <Plus size={14} /> Add Rider
+          </button>
         </div>
       </div>
 
-      {/* Riders Table */}
-      <div className="rounded-2xl border border-[#eadfd2] bg-white shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#fffaf4] border-b border-stone-200 text-[11px] font-bold uppercase tracking-wider text-stone-500">
-              <tr>
-                <th className="py-3.5 px-4">Rider</th>
-                <th className="py-3.5 px-4">Vehicle</th>
-                <th className="py-3.5 px-4">Live Location</th>
-                <th className="py-3.5 px-4">Rating</th>
-                <th className="py-3.5 px-4">Completed Trips</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Dispatch Control</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100 font-medium">
-              {filtered.map((r) => (
-                <tr key={r.id} className="hover:bg-stone-50/60 transition-colors">
-                  <td className="py-3.5 px-4">
-                    <div className="flex items-center gap-3">
-                      <div className="grid h-8 w-8 place-items-center rounded-xl bg-blue-100 font-bold text-blue-800 text-xs">
-                        <Bike size={16} />
+      {error && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-[var(--line)] p-10 text-center text-xs text-stone-400">
+          Loading delivery riders...
+        </div>
+      ) : riders.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-[var(--line)] p-10 text-center text-xs text-stone-400">
+          No delivery riders found in this category.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {riders.map((r) => {
+            const isExpanded = expandedId === r.id
+            return (
+              <div
+                key={r.id}
+                className="bg-white rounded-2xl border border-[var(--line)] p-5 space-y-4 shadow-xs"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    {r.profile_photo_url ? (
+                      <img
+                        src={r.profile_photo_url}
+                        alt={r.display_name}
+                        className="h-12 w-12 rounded-xl object-cover border border-stone-200"
+                      />
+                    ) : (
+                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-stone-100 text-stone-500">
+                        <Bike size={20} />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <p className="m-0 font-bold text-[var(--ink)]">{r.name}</p>
-                          {r.is_verified && (
-                            <span title="Verified Rider" className="inline-flex">
-                              <ShieldCheck size={13} className="text-emerald-500" />
-                            </span>
-                          )}
-                        </div>
-                        <p className="m-0 text-[11px] text-stone-400">{r.phone}</p>
+                    )}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-bold text-base text-stone-900 m-0">
+                          {r.display_name || `Rider #${r.id}`}
+                        </h3>
+                        {r.verification_status === 'APPROVED' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            <ShieldCheck size={11} /> APPROVED
+                          </span>
+                        )}
+                        {r.verification_status === 'PENDING' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                            <Clock size={11} /> PENDING
+                          </span>
+                        )}
+                        {r.verification_status === 'REJECTED' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-bold">
+                            <XCircle size={11} /> REJECTED
+                          </span>
+                        )}
+                        {!r.is_active && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-200 text-stone-700 text-[10px] font-bold">
+                            <Ban size={11} /> SUSPENDED
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-stone-500 m-0 mt-0.5">
+                        {r.email} · {r.phone || 'No phone'} · {r.vehicle_type}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : r.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--line)] bg-white text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    >
+                      {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      Details
+                    </button>
+                    {r.verification_status !== 'APPROVED' && (
+                      <button
+                        type="button"
+                        disabled={actingId === r.id}
+                        onClick={() => void handleVerify(r.id, 'APPROVED')}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        <CheckCircle2 size={13} /> Approve
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openEdit(r)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-bold cursor-pointer"
+                    >
+                      <Pencil size={13} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actingId === r.id}
+                      onClick={() => void handleToggleSuspend(r.id)}
+                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-60 ${
+                        r.is_active
+                          ? 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <Ban size={13} /> {r.is_active ? 'Suspend' : 'Activate'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actingId === r.id}
+                      onClick={() => void handleDelete(r.id, r.display_name || `Rider #${r.id}`)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="pt-3 border-t border-stone-100 space-y-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-100">
+                        <span className="text-stone-400 block">Vehicle</span>
+                        <strong className="text-stone-800">{r.vehicle_type}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-100">
+                        <span className="text-stone-400 block">Plate Number</span>
+                        <strong className="text-stone-800">{r.license_plate || '—'}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-100">
+                        <span className="text-stone-400 block">License Number</span>
+                        <strong className="text-stone-800">{r.license_number || '—'}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-100">
+                        <span className="text-stone-400 block">Citizenship / ID</span>
+                        <strong className="text-stone-800">{r.citizenship_number || '—'}</strong>
                       </div>
                     </div>
-                  </td>
-                  <td className="py-3.5 px-4 text-stone-700">{r.vehicle}</td>
-                  <td className="py-3.5 px-4">
-                    <span className="flex items-center gap-1 font-mono text-[11px] text-stone-600">
-                      <MapPin size={12} className="text-stone-400" />
-                      {r.lat.toFixed(4)}, {r.lng.toFixed(4)}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className="flex items-center gap-1 font-bold text-[var(--ink)]">
-                      <Star size={13} fill="currentColor" className="text-amber-500" />
-                      {r.rating.toFixed(1)}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 font-semibold text-stone-700">{r.completed_deliveries} trips</td>
-                  <td className="py-3.5 px-4">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold capitalize ${
-                        r.status === 'available'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : r.status === 'delivering'
-                          ? 'bg-purple-100 text-purple-800'
-                          : 'bg-stone-100 text-stone-500'
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          r.status === 'available'
-                            ? 'bg-emerald-500'
-                            : r.status === 'delivering'
-                            ? 'bg-purple-500 animate-ping'
-                            : 'bg-stone-400'
-                        }`}
-                      />
-                      {r.status === 'delivering' ? `On ${r.current_order_id}` : r.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    <button
-                      onClick={() => toggleAvailability(r.id)}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                        r.is_available
-                          ? 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                          : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-                      }`}
-                      title="Toggle availability for automated dispatch"
-                    >
-                      <Power size={11} />
-                      {r.is_available ? 'Set Offline' : 'Set Available'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-stone-400">
-                    <Bike size={32} className="mx-auto mb-2 opacity-40" />
-                    <p className="font-bold">No riders found</p>
-                    <p className="text-xs">Adjust your search or filter settings.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+
+                    {r.license_image_url && (
+                      <div>
+                        <span className="text-[11px] font-bold text-stone-500 block mb-1.5">
+                          Submitted License Document
+                        </span>
+                        <img
+                          src={r.license_image_url}
+                          alt="License"
+                          className="max-h-40 rounded-xl border border-stone-200 object-contain"
+                        />
+                      </div>
+                    )}
+
+                    {r.rejection_reason && (
+                      <p className="text-xs text-red-700 bg-red-50 rounded-xl px-3 py-2 m-0">
+                        <strong>Rejection Reason:</strong> {r.rejection_reason}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
-      </div>
+      )}
+
+      {modalMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-[var(--ink)] m-0">
+                {modalMode === 'add' ? 'Add Delivery Rider' : 'Edit Delivery Rider'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalMode(null)}
+                className="text-stone-400 hover:text-stone-700 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveForm} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-bold text-stone-700">Full Name</label>
+                <input
+                  required
+                  value={form.display_name}
+                  onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                />
+              </div>
+
+              {modalMode === 'add' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="font-bold text-stone-700">Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={form.email}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-stone-700">Password</label>
+                    <input
+                      type="password"
+                      placeholder="Rider@1234"
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-stone-700">Phone</label>
+                  <input
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-stone-700">Vehicle Type</label>
+                  <select
+                    value={form.vehicle_type}
+                    onChange={(e) => setForm({ ...form, vehicle_type: e.target.value as 'BIKE' | 'SCOOTER' | 'BICYCLE' })}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 bg-white outline-none focus:border-[var(--red)]"
+                  >
+                    <option value="BIKE">Motorbike</option>
+                    <option value="SCOOTER">Scooter</option>
+                    <option value="BICYCLE">Bicycle</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-bold text-stone-700">Plate Number</label>
+                  <input
+                    value={form.license_plate}
+                    onChange={(e) => setForm({ ...form, license_plate: e.target.value })}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-stone-700">License Number</label>
+                  <input
+                    value={form.license_number}
+                    onChange={(e) => setForm({ ...form, license_number: e.target.value })}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-stone-700">Citizenship / National ID</label>
+                <input
+                  value={form.citizenship_number}
+                  onChange={(e) => setForm({ ...form, citizenship_number: e.target.value })}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 outline-none focus:border-[var(--red)]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalMode(null)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 font-bold text-stone-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-xl bg-[var(--red)] text-white font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {saving ? 'Saving...' : modalMode === 'add' ? 'Create Rider' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

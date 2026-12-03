@@ -50,9 +50,45 @@ const deliveryPinIcon = L.divIcon({
   iconAnchor: [17, 42],
 })
 
+const restaurantPinIcon = L.divIcon({
+  className: 'restaurant-map-pin',
+  html: `
+    <div style="position: relative; width: 34px; height: 42px; transform: translate(-50%, -100%);">
+      <div style="
+        width: 34px;
+        height: 34px;
+        background: #d97706;
+        border: 2.5px solid #ffffff;
+        border-radius: 50% 50% 50% 0;
+        transform: rotate(-45deg);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      ">
+        <div style="transform: rotate(45deg); font-size: 13px; color: white; font-weight: bold;">
+          🍴
+        </div>
+      </div>
+      <div style="
+        width: 10px;
+        height: 4px;
+        background: rgba(0,0,0,0.25);
+        border-radius: 50%;
+        margin: 2px auto 0;
+      "></div>
+    </div>
+  `,
+  iconSize: [34, 42],
+  iconAnchor: [17, 42],
+})
+
 interface DeliveryLocationMapPickerProps {
   lat: number
   lng: number
+  restaurantLat?: number
+  restaurantLng?: number
+  restaurantName?: string
   address: string
   onChangeLocation: (lat: number, lng: number, suggestedAddress?: string) => void
   onChangeAddress: (address: string) => void
@@ -65,6 +101,9 @@ interface DeliveryLocationMapPickerProps {
 export function DeliveryLocationMapPicker({
   lat,
   lng,
+  restaurantLat,
+  restaurantLng,
+  restaurantName,
   address,
   onChangeLocation,
   onChangeAddress,
@@ -76,6 +115,8 @@ export function DeliveryLocationMapPicker({
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<L.Map | null>(null)
   const markerRef = useRef<L.Marker | null>(null)
+  const restaurantMarkerRef = useRef<L.Marker | null>(null)
+  const routeLineRef = useRef<L.Polyline | null>(null)
 
   const [isLocating, setIsLocating] = useState(false)
   const [reverseGeocoding, setReverseGeocoding] = useState(false)
@@ -170,6 +211,39 @@ export function DeliveryLocationMapPicker({
     mapInstanceRef.current = map
     markerRef.current = marker
 
+    // Add restaurant pin and dashed route line if coordinates are valid
+    if (restaurantLat && restaurantLng && restaurantLat !== 0 && restaurantLng !== 0) {
+      const restMarker = L.marker([restaurantLat, restaurantLng], {
+        draggable: false,
+        icon: restaurantPinIcon,
+      }).addTo(map)
+
+      restMarker.bindPopup(
+        `<div style="font-size: 11px; font-weight: bold; padding: 2px;">${restaurantName || 'Restaurant'}<br><span style="font-weight: normal; color: #666;">Pickup kitchen</span></div>`
+      )
+      restaurantMarkerRef.current = restMarker
+
+      const line = L.polyline(
+        [
+          [restaurantLat, restaurantLng],
+          [initialLat, initialLng],
+        ],
+        {
+          color: '#d84315',
+          weight: 2.5,
+          opacity: 0.7,
+          dashArray: '6, 6',
+        }
+      ).addTo(map)
+      routeLineRef.current = line
+
+      const bounds = L.latLngBounds([
+        [restaurantLat, restaurantLng],
+        [initialLat, initialLng],
+      ])
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 })
+    }
+
     // Invalidate map size after mount/drawer transition
     const timer = setTimeout(() => {
       map.invalidateSize()
@@ -180,10 +254,12 @@ export function DeliveryLocationMapPicker({
       map.remove()
       mapInstanceRef.current = null
       markerRef.current = null
+      restaurantMarkerRef.current = null
+      routeLineRef.current = null
     }
   }, []) // Mount once
 
-  // Sync marker position if coordinates change externally
+  // Sync marker position and route line if coordinates change
   useEffect(() => {
     if (markerRef.current && mapInstanceRef.current) {
       const currentPos = markerRef.current.getLatLng()
@@ -193,8 +269,14 @@ export function DeliveryLocationMapPicker({
         markerRef.current.setLatLng([lat, lng])
         mapInstanceRef.current.panTo([lat, lng], { animate: true })
       }
+      if (routeLineRef.current && restaurantLat && restaurantLng) {
+        routeLineRef.current.setLatLngs([
+          [restaurantLat, restaurantLng],
+          [lat, lng],
+        ])
+      }
     }
-  }, [lat, lng])
+  }, [lat, lng, restaurantLat, restaurantLng])
 
   // Browser HTML5 Geolocation handler
   const handleUseCurrentLocation = () => {

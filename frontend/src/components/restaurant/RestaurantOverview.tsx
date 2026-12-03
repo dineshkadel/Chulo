@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Activity, CheckCircle2, CircleDollarSign, ClipboardList, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Activity, CheckCircle2, CircleDollarSign, ClipboardList, Clock, RefreshCw } from 'lucide-react'
 import { getRestaurantOrders } from '../../api/orders'
 import type { Order } from '../../types/order'
 import { OrderStatusBadge } from '../order/OrderStatusBadge'
@@ -7,25 +7,54 @@ import { formatCurrency, formatDateTime } from '../../utils/format'
 
 const activeStatuses = new Set(['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'ASSIGNED', 'PICKED_UP'])
 
+function PendingCountdown({ createdAt }: { createdAt: string }) {
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  const deadlineMs = new Date(createdAt).getTime() + 10 * 60 * 1000
+  const remainingSec = Math.max(0, Math.floor((deadlineMs - nowMs) / 1000))
+  const mins = Math.floor(remainingSec / 60)
+  const secs = remainingSec % 60
+
+  return (
+    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+      <Clock size={11} />
+      {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')} left
+    </span>
+  )
+}
+
 export function RestaurantOverview({ onManageOrders }: { onManageOrders: () => void }) {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  async function load() {
-    setLoading(true)
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const result = await getRestaurantOrders(undefined, 50)
       setOrders(result.orders ?? [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load dashboard data')
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Could not load dashboard data')
+      }
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
-  }
+  }, [])
 
-  useEffect(() => { void load() }, [])
+  useEffect(() => {
+    void load(false)
+    const interval = setInterval(() => {
+      void load(true)
+    }, 8000)
+    return () => clearInterval(interval)
+  }, [load])
 
   const active = orders.filter((order) => activeStatuses.has(order.status))
   const delivered = orders.filter((order) => order.status === 'DELIVERED')
@@ -40,7 +69,7 @@ export function RestaurantOverview({ onManageOrders }: { onManageOrders: () => v
           <h1 className="mt-2 font-[family-name:var(--display)] text-4xl">Dashboard</h1>
           <p className="mb-0 mt-2 text-sm text-stone-500">Keep track of today’s restaurant activity.</p>
         </div>
-        <button onClick={load} className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-bold hover:bg-stone-50">
+        <button onClick={() => void load(false)} className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-bold hover:bg-stone-50">
           <RefreshCw size={16} /> Refresh
         </button>
       </div>
@@ -64,6 +93,7 @@ export function RestaurantOverview({ onManageOrders }: { onManageOrders: () => v
             {latest.map((order) => <div key={order.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
               <div className="min-w-28"><p className="m-0 font-bold">Order #{order.id}</p><p className="mb-0 mt-1 text-xs text-stone-500">{formatDateTime(order.created_at)}</p></div>
               <p className="m-0 min-w-0 flex-1 truncate text-sm text-stone-600">{order.customer?.display_name ?? 'Customer'}</p>
+              {order.status === 'PLACED' && <PendingCountdown createdAt={order.created_at} />}
               <strong className="text-sm">{formatCurrency(order.total)}</strong><OrderStatusBadge status={order.status} />
             </div>)}
           </div>

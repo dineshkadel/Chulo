@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
-import { ShoppingCart, Soup, UserRound } from 'lucide-react'
+import { ClipboardList, ShoppingCart, Soup, UserRound } from 'lucide-react'
 import type { Route } from '../../App'
 import { useAuth } from '../../hooks/useAuth'
 import { useCart } from '../../hooks/useCart'
+import { getMyOrders } from '../../api/orders'
+import { checkIsRider } from '../../api/deliveryApi'
 import type { User } from '../../types/user'
 import { CartDrawer } from '../cart/CartDrawer'
 
@@ -101,6 +103,25 @@ function CartButton({ totalItems, onClick }: { totalItems: number; onClick: () =
   )
 }
 
+function OrdersButton({ activeCount, onClick }: { activeCount: number; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative inline-flex items-center gap-1.5 px-2.5 h-10 rounded-xl text-xs font-bold text-[var(--ink)] hover:bg-[var(--line)]/50 transition-colors cursor-pointer"
+      aria-label="View orders and live tracking"
+    >
+      <ClipboardList size={18} aria-hidden="true" />
+      <span className="hidden sm:inline">Orders</span>
+      {activeCount > 0 && (
+        <span className="min-w-5 h-5 px-1 bg-[var(--red)] text-white text-[11px] font-bold rounded-full flex items-center justify-center shadow-xs">
+          {activeCount}
+        </span>
+      )}
+    </button>
+  )
+}
+
 function AuthButtons({ onLogin, onSignUp }: { onLogin: () => void; onSignUp: () => void }) {
   return (
     <>
@@ -154,14 +175,20 @@ function MenuIcon({ children }: { children: ReactNode }) {
 function ProfileMenu({
   user,
   totalItems,
+  activeOrderCount,
   onProfile,
+  onOrders,
+  onDeliveryDashboard,
   onAdmin,
   onOpenCart,
   onLogout,
 }: {
   user: User
   totalItems: number
+  activeOrderCount: number
   onProfile: () => void
+  onOrders: () => void
+  onDeliveryDashboard?: () => void
   onAdmin?: () => void
   onOpenCart: () => void
   onLogout: () => void
@@ -238,13 +265,31 @@ function ProfileMenu({
               Customer Profile
             </button>
 
-            <button type="button" onClick={run(onProfile)} className={menuItemClass}>
-              <MenuIcon>
-                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-              </MenuIcon>
-              My Orders & Tracking
+            <button type="button" onClick={run(onOrders)} className={`${menuItemClass} justify-between`}>
+              <span className="flex items-center gap-2.5">
+                <MenuIcon>
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                  <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+                </MenuIcon>
+                My Orders & Tracking
+              </span>
+              {activeOrderCount > 0 && (
+                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[var(--red)] text-white">
+                  {activeOrderCount} active
+                </span>
+              )}
             </button>
+
+            {onDeliveryDashboard && (
+              <button type="button" onClick={run(onDeliveryDashboard)} className={menuItemClass}>
+                <MenuIcon>
+                  <circle cx="5.5" cy="17.5" r="3.5" />
+                  <circle cx="18.5" cy="17.5" r="3.5" />
+                  <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2" />
+                </MenuIcon>
+                Switch to Rider Dashboard
+              </button>
+            )}
 
             <button type="button" onClick={run(onOpenCart)} className={`${menuItemClass} justify-between`}>
               <span className="flex items-center gap-2.5">
@@ -298,6 +343,7 @@ const mobileButtonClass =
 function MobileMenu({
   user,
   totalItems,
+  activeOrderCount,
   onClose,
   onGo,
   onOpenCart,
@@ -305,6 +351,7 @@ function MobileMenu({
 }: {
   user: User | null
   totalItems: number
+  activeOrderCount: number
   onClose: () => void
   onGo: (to: Route) => void
   onOpenCart: () => void
@@ -345,6 +392,15 @@ function MobileMenu({
                 <UserRound size={16} aria-hidden="true" /> Admin Control Center
               </button>
             )}
+            <button type="button" onClick={() => onGo('/orders')} className={mobileButtonClass}>
+              <ClipboardList size={16} aria-hidden="true" />
+              Orders & Tracking
+              {activeOrderCount > 0 && (
+                <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-[var(--red)] text-white">
+                  {activeOrderCount}
+                </span>
+              )}
+            </button>
             <button type="button" onClick={() => onGo('/profile')} className={mobileButtonClass}>
               <UserRound size={16} aria-hidden="true" /> Customer Profile
             </button>
@@ -384,11 +440,53 @@ export function Navbar({ navigate, compact }: { navigate: (to: Route) => void; c
   const scrolled = useScrolled()
   const [menuOpen, setMenuOpen] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
+  const [isRider, setIsRider] = useState(() => Boolean(localStorage.getItem('delivery_access_token')))
 
   const { user, isAuthenticated, logout } = useAuth()
   const { totalItems } = useCart()
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setIsRider(Boolean(localStorage.getItem('delivery_access_token')))
+      return
+    }
+    let active = true
+    checkIsRider().then((res) => {
+      if (active && res) setIsRider(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated])
+  const [activeOrderCount, setActiveOrderCount] = useState(0)
+
   const signedInUser = isAuthenticated && user ? user : null
+
+  useEffect(() => {
+    if (!signedInUser) {
+      setActiveOrderCount(0)
+      return
+    }
+    let mounted = true
+    const loadActiveCount = async () => {
+      try {
+        const res = await getMyOrders(undefined, 20, 0)
+        if (!mounted) return
+        const active = (res.orders || []).filter(
+          (o) => !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(o.status)
+        ).length
+        setActiveOrderCount(active)
+      } catch {
+        // Ignore transient badge fetch errors
+      }
+    }
+    loadActiveCount()
+    const interval = setInterval(loadActiveCount, 15000)
+    return () => {
+      mounted = false
+      clearInterval(interval)
+    }
+  }, [signedInUser])
 
   const go = (to: Route) => {
     navigate(to)
@@ -427,13 +525,23 @@ export function Navbar({ navigate, compact }: { navigate: (to: Route) => void; c
           {!compact && <DesktopLinks />}
 
           <div className="flex items-center gap-3">
+            {!compact && signedInUser && (
+              <OrdersButton activeCount={activeOrderCount} onClick={() => go('/orders')} />
+            )}
             {!compact && <CartButton totalItems={totalItems} onClick={openCart} />}
 
             {signedInUser ? (
               <ProfileMenu
                 user={signedInUser}
                 totalItems={totalItems}
+                activeOrderCount={activeOrderCount}
                 onProfile={() => go('/profile')}
+                onOrders={() => go('/orders')}
+                onDeliveryDashboard={
+                  isRider
+                    ? () => go(localStorage.getItem('delivery_access_token') ? '/delivery/dashboard' : '/delivery/login')
+                    : undefined
+                }
                 onAdmin={() => go('/admin')}
                 onOpenCart={openCart}
                 onLogout={handleLogout}
@@ -450,6 +558,7 @@ export function Navbar({ navigate, compact }: { navigate: (to: Route) => void; c
           <MobileMenu
             user={signedInUser}
             totalItems={totalItems}
+            activeOrderCount={activeOrderCount}
             onClose={() => setMenuOpen(false)}
             onGo={go}
             onOpenCart={openCart}
@@ -458,7 +567,7 @@ export function Navbar({ navigate, compact }: { navigate: (to: Route) => void; c
         )}
       </header>
 
-      <CartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} />
+      <CartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} navigate={navigate} />
     </>
   )
 }
