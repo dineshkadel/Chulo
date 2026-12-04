@@ -5,11 +5,15 @@ import type { OrderItem } from '../types/order'
 export interface CartItem extends OrderItem {
   restaurantId: number
   restaurantName?: string
+  restaurantLat?: number
+  restaurantLng?: number
 }
 
 export interface RestaurantCartGroup {
   restaurantId: number
   restaurantName: string
+  restaurantLat?: number
+  restaurantLng?: number
   items: CartItem[]
   subtotal: number
   totalItems: number
@@ -58,6 +62,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
           ...next[existingIndex],
           quantity: next[existingIndex].quantity + item.quantity,
           restaurantName: item.restaurantName || next[existingIndex].restaurantName,
+          restaurantLat: item.restaurantLat ?? next[existingIndex].restaurantLat,
+          restaurantLng: item.restaurantLng ?? next[existingIndex].restaurantLng,
         }
         return next
       }
@@ -99,10 +105,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (!existing.restaurantName && item.restaurantName) {
           existing.restaurantName = item.restaurantName
         }
+        if (existing.restaurantLat === undefined && item.restaurantLat !== undefined) {
+          existing.restaurantLat = item.restaurantLat
+        }
+        if (existing.restaurantLng === undefined && item.restaurantLng !== undefined) {
+          existing.restaurantLng = item.restaurantLng
+        }
       } else {
         map.set(item.restaurantId, {
           restaurantId: item.restaurantId,
           restaurantName: item.restaurantName || `Restaurant #${item.restaurantId}`,
+          restaurantLat: item.restaurantLat,
+          restaurantLng: item.restaurantLng,
           items: [item],
           subtotal: item.price * item.quantity,
           totalItems: item.quantity,

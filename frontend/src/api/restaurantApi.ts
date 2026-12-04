@@ -2,9 +2,40 @@
 
 import type { MenuItem } from '../types/restaurant'
 
+type ApiEnvelope<T> = {
+  data?: T
+  error?: { message?: string; detail?: string }
+}
+
 
 function getToken(): string {
   return localStorage.getItem('restaurant_access_token') ?? ''
+}
+
+export async function refreshRestaurantToken(): Promise<string | null> {
+  const refreshToken = localStorage.getItem('restaurant_refresh_token')
+  if (!refreshToken) return null
+  try {
+    const res = await fetch('/api/v1/restaurants/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    })
+    if (!res.ok) return null
+    const body = (await res.json()) as {
+      access_token?: string
+      refresh_token?: string
+      data?: { access_token?: string; refresh_token?: string }
+    }
+    const newAccess = body.data?.access_token ?? body.access_token
+    const newRefresh = body.data?.refresh_token ?? body.refresh_token
+    if (!newAccess) return null
+    localStorage.setItem('restaurant_access_token', newAccess)
+    if (newRefresh) localStorage.setItem('restaurant_refresh_token', newRefresh)
+    return newAccess
+  } catch {
+    return null
+  }
 }
 
 export function getMyRestaurantId(): number | null {
@@ -42,17 +73,14 @@ function menuItemFormData(payload: Partial<MenuItemPayload>, image?: File | null
 }
 
 async function handleResponse<T>(res: Response): Promise<T> {
+  const payload: ApiEnvelope<T> = await res.json().catch(() => ({}))
   if (!res.ok) {
-    let message = `Request failed: ${res.status}`
-    try {
-      const body = await res.json()
-      message = body?.message ?? body?.error ?? message
-    } catch {
-      /* ignore */
-    }
-    throw new Error(message)
+    throw new Error(payload.error?.detail || payload.error?.message || `Request failed: ${res.status}`)
   }
-  return res.json() as Promise<T>
+  if (payload.data === undefined) {
+    throw new Error('The server returned an unexpected response.')
+  }
+  return payload.data
 }
 
 
@@ -91,9 +119,17 @@ export interface RestaurantProfileUpdatePayload {
 }
 
 export async function getRestaurantMe(): Promise<RestaurantProfile> {
-  const res = await fetch('/api/v1/restaurants/me', {
+  let res = await fetch('/api/v1/restaurants/me', {
     headers: authHeaders(),
   })
+  if (res.status === 401) {
+    const newToken = await refreshRestaurantToken()
+    if (newToken) {
+      res = await fetch('/api/v1/restaurants/me', {
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${newToken}` },
+      })
+    }
+  }
   return handleResponse<RestaurantProfile>(res)
 }
 
@@ -131,7 +167,16 @@ export interface MenuItemPayload {
 
 /** Public endpoint – no auth needed, but we pass it anyway (harmless). */
 export async function getMyMenuItems(): Promise<MenuItem[]> {
-  const id = getMyRestaurantId()
+  let id = getMyRestaurantId()
+  if (!id && getToken()) {
+    const me = await getRestaurantMe()
+    id = me.id
+    try {
+      localStorage.setItem('restaurant_portal', JSON.stringify(me))
+    } catch {
+      /* ignore storage errors */
+    }
+  }
   if (!id) throw new Error('Restaurant ID not found in session')
   const res = await fetch(`/api/v1/restaurants/${id}/menu-items`)
   return handleResponse<MenuItem[]>(res)

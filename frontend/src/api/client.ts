@@ -64,10 +64,18 @@ export async function request<T>(endpoint: string, options?: RequestInit): Promi
     ...(options?.headers as Record<string, string> | undefined),
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    })
+  } catch {
+    throw new ApiError(
+      0,
+      'Unable to reach the API. Check that the backend server is running and try again.'
+    )
+  }
 
   if (response.status === 401 && getRefreshToken()) {
     const newToken = await refreshAccessToken()
@@ -80,11 +88,11 @@ export async function request<T>(endpoint: string, options?: RequestInit): Promi
         ...options,
         headers: retryHeaders,
       })
-      const retryPayload: ApiEnvelope<T> = await retryRes.json().catch(() => ({}))
+      const retryPayload = await readApiPayload<T>(retryRes)
       if (!retryRes.ok || retryPayload.data === undefined) {
         throw new ApiError(
           retryRes.status,
-          retryPayload.error?.message || 'Request failed',
+          getErrorMessage(retryPayload, retryRes.status),
           retryPayload.error?.code,
           retryPayload.error?.detail
         )
@@ -93,17 +101,42 @@ export async function request<T>(endpoint: string, options?: RequestInit): Promi
     }
   }
 
-  const payload: ApiEnvelope<T> = await response.json().catch(() => ({}))
+  const payload = await readApiPayload<T>(response)
 
   if (!response.ok || payload.data === undefined) {
     throw new ApiError(
       response.status,
-      payload.error?.message || 'Request failed',
+      getErrorMessage(payload, response.status),
       payload.error?.code,
       payload.error?.detail
     )
   }
 
   return payload.data
+}
+
+async function readApiPayload<T>(response: Response): Promise<ApiEnvelope<T>> {
+  const body = await response.text()
+  if (!body) return {}
+
+  try {
+    return JSON.parse(body) as ApiEnvelope<T>
+  } catch {
+    return {
+      error: {
+        message: response.ok
+          ? 'The server returned an unexpected response.'
+          : `The API endpoint is unavailable (HTTP ${response.status}).`,
+      },
+    }
+  }
+}
+
+function getErrorMessage<T>(payload: ApiEnvelope<T>, status: number): string {
+  if (payload.error?.message) return payload.error.message
+  if (status === 401) return 'Your session has expired. Please sign in again.'
+  if (status === 403) return 'You do not have permission to perform this action.'
+  if (status === 404) return 'The requested API endpoint was not found.'
+  return `Request failed (HTTP ${status}).`
 }
 

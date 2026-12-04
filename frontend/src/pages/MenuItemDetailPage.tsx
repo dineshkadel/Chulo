@@ -142,6 +142,8 @@ function ItemDetailsPanel({ item, restaurant, restaurantId }: { item: MenuItem; 
       quantity: Math.min(quantity, MAX_QUANTITY),
       restaurantId,
       restaurantName: restaurant?.name ?? '',
+      restaurantLat: restaurant?.lat,
+      restaurantLng: restaurant?.lng,
     })
     setAdded(true)
   }

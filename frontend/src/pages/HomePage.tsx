@@ -6,9 +6,10 @@ import type { FoodCategory, Restaurant } from '../types/restaurant'
 import { CategoryCard } from '../components/restaurant/CategoryCard'
 import { RestaurantCard } from '../components/restaurant/RestaurantCard'
 import { useLocationContext } from '../contexts/LocationContext'
+import { useAuth } from '../hooks/useAuth'
+import { checkIsRider } from '../api/deliveryApi'
 
-// Foodmandu-style tokens: white surfaces, one strong orange, soft grey lines, rounded cards.
-// Scoped on <main> so nothing else in the app is affected.
+
 const theme = {
   '--brand': '#f26b1d',
   '--brand-dark': '#d85a10',
@@ -272,12 +273,30 @@ function HowItWorksSection() {
 }
 
 function PartnerSection() {
+  const { isAuthenticated } = useAuth()
+  const [isRider, setIsRider] = useState(() => Boolean(localStorage.getItem('delivery_access_token')))
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let active = true
+    checkIsRider().then((res) => {
+      if (active && res) setIsRider(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated])
+
+  const riderHref = isRider
+    ? (localStorage.getItem('delivery_access_token') ? '/delivery/dashboard' : '/delivery/login')
+    : '/delivery/register'
+
   const cards = [
     {
       title: 'Become a delivery partner',
       desc: 'Ride when you want, deliver in your area, and earn on every order.',
-      cta: 'Start delivering',
-      href: '/rider/register',
+      cta: isRider ? 'Open Rider Dashboard' : 'Start delivering',
+      href: riderHref,
       icon: Bike,
     },
     {
@@ -295,8 +314,8 @@ function PartnerSection() {
           <a
             key={title}
             href={href}
-            target="_blank"
-            rel="noopener noreferrer"
+            target={href.startsWith('/delivery') ? undefined : '_blank'}
+            rel={href.startsWith('/delivery') ? undefined : 'noopener noreferrer'}
             className="group relative overflow-hidden rounded-3xl bg-[var(--panel)] border border-[var(--line)] p-8 sm:p-10 min-h-[260px] flex flex-col justify-between no-underline text-[var(--ink)] hover:border-[var(--brand)] transition-colors"
           >
             <Icon size={120} strokeWidth={1.2} className="absolute -right-4 -bottom-4 text-[var(--brand)]/10" aria-hidden="true" />
