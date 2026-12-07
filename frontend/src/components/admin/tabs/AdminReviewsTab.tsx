@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Eye,
   EyeOff,
+  RefreshCw,
   Search,
   Star,
 } from 'lucide-react'
+import { request } from '../../../api/client'
 
 interface ReviewRecord {
   id: number
@@ -16,23 +18,48 @@ interface ReviewRecord {
   is_visible: boolean
 }
 
-const INITIAL_REVIEWS: ReviewRecord[] = [
-  { id: 1, customer_name: 'Sanjay Karki', restaurant_name: 'Himalayan Momo Ghar', rating: 5, comment: 'The jhol momo was freshly steamed, spicy and authentic! Delivery was also prompt.', created_at: '2026-11-15', is_visible: true },
-  { id: 2, customer_name: 'Riya Sharma', restaurant_name: 'Thakali Kitchen Hub', rating: 5, comment: 'Best Thakali set in town. Generous ghee, delicious dal and perfect mutton curry.', created_at: '2026-11-14', is_visible: true },
-  { id: 3, customer_name: 'Bikash Rai', restaurant_name: 'Bawarchi Biryani House', rating: 4, comment: 'Good packaging, piping hot biryani. Could add more raita though.', created_at: '2026-11-13', is_visible: true },
-  { id: 4, customer_name: 'Prashant Subedi', restaurant_name: 'Kathmandu Pizza Co.', rating: 2, comment: 'Pizza arrived cold and the crust was a bit soggy. Expected better for the price.', created_at: '2026-11-12', is_visible: true },
-  { id: 5, customer_name: 'Alisha Tuladhar', restaurant_name: 'Newari Khaja Ghar', rating: 5, comment: 'Authentic choila and chatamari. Loved the quick delivery by the rider.', created_at: '2026-11-11', is_visible: true },
-]
-
 export function AdminReviewsTab() {
-  const [reviews, setReviews] = useState<ReviewRecord[]>(INITIAL_REVIEWS)
+  const [reviews, setReviews] = useState<ReviewRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [ratingFilter, setRatingFilter] = useState<number | 0>(0)
 
-  const toggleVisibility = (id: number) => {
+  const loadReviews = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError(null)
+      const data = await request<{ reviews?: ReviewRecord[] } | ReviewRecord[]>('/admin/reviews')
+      const list = Array.isArray(data) ? data : data.reviews ?? []
+      setReviews(list)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load reviews')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadReviews()
+  }, [loadReviews])
+
+  const toggleVisibility = async (id: number) => {
+    const target = reviews.find((r) => r.id === id)
+    if (!target) return
+    const nextVisible = !target.is_visible
     setReviews((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, is_visible: !r.is_visible } : r))
+      prev.map((r) => (r.id === id ? { ...r, is_visible: nextVisible } : r))
     )
+    try {
+      await request(`/admin/reviews/${id}/visibility`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_visible: nextVisible }),
+      })
+    } catch {
+      setReviews((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, is_visible: target.is_visible } : r))
+      )
+    }
   }
 
   const filtered = reviews.filter((r) => {
@@ -44,8 +71,26 @@ export function AdminReviewsTab() {
     return matchRating && matchSearch
   })
 
+  const avgRating =
+    reviews.length > 0
+      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+      : '0.0'
+
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadReviews()}
+            className="inline-flex items-center gap-1 font-bold underline cursor-pointer"
+          >
+            <RefreshCw size={12} /> Retry
+          </button>
+        </div>
+      )}
+
       {/* Platform rating score overview */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl bg-[var(--red)] p-6 text-white shadow-md">
@@ -53,7 +98,7 @@ export function AdminReviewsTab() {
             Average Platform Rating
           </p>
           <div className="mt-2 flex items-baseline gap-3">
-            <span className="text-5xl font-black">4.7</span>
+            <span className="text-5xl font-black">{avgRating}</span>
             <span className="text-sm text-orange-200">/ 5.0</span>
           </div>
           <div className="mt-2 flex gap-1 text-amber-300">
@@ -61,7 +106,9 @@ export function AdminReviewsTab() {
               <Star key={i} size={18} fill="currentColor" />
             ))}
           </div>
-          <p className="mt-4 text-xs text-orange-100/80">Based on 480+ customer reviews</p>
+          <p className="mt-4 text-xs text-orange-100/80">
+            {loading ? 'Loading reviews...' : `Based on ${reviews.length} customer reviews`}
+          </p>
         </div>
 
         <div className="sm:col-span-2 rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs flex flex-col justify-between">

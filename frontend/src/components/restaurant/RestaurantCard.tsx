@@ -1,5 +1,9 @@
+import { useState, type MouseEvent } from 'react'
+import { Heart } from 'lucide-react'
 import type { Restaurant } from '../../types/restaurant'
 import { formatCuisines } from '../../utils/format'
+import { toggleFavorite } from '../../api/favorites'
+import { trackInteraction } from '../../api/interactions'
 
 function StarRating({ rating }: { rating: number }) {
   return (
@@ -38,11 +42,50 @@ function PriceTier({ tier }: { tier: number }) {
   )
 }
 
-export function RestaurantCard({ restaurant }: { restaurant: Restaurant }) {
+export function RestaurantCard({
+  restaurant,
+  initialFavorite = false,
+}: {
+  restaurant: Restaurant
+  initialFavorite?: boolean
+}) {
+  const [isFav, setIsFav] = useState(initialFavorite)
+  const [toggling, setToggling] = useState(false)
+
+  const handleToggleFavorite = async (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (toggling) return
+    try {
+      setToggling(true)
+      const res = await toggleFavorite(restaurant.id)
+      setIsFav(res.is_favorite)
+    } catch {
+      // Ignore if unauthenticated
+    } finally {
+      setToggling(false)
+    }
+  }
+
   return (
-    <a href={`/restaurant/${restaurant.id}`} className="group bg-white rounded-2xl border border-[var(--line)] overflow-hidden shadow-sm hover:shadow-xl hover:border-[var(--gold)]/50 transition-all duration-300 hover:scale-[1.02] flex flex-col cursor-pointer no-underline">
+    <a
+      href={`/restaurant/${restaurant.id}`}
+      onClick={() => void trackInteraction(restaurant.id, 'click')}
+      className="group bg-white rounded-2xl border border-[var(--line)] overflow-hidden shadow-sm hover:shadow-xl hover:border-[var(--gold)]/50 transition-all duration-300 hover:scale-[1.02] flex flex-col cursor-pointer no-underline"
+    >
       {/* Image / Hero area */}
       <div className="relative h-[180px] w-full overflow-hidden bg-[var(--sand)]">
+        <button
+          type="button"
+          onClick={handleToggleFavorite}
+          aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+          className="absolute top-3 right-3 z-10 grid h-8 w-8 place-items-center rounded-full bg-white/90 backdrop-blur-xs shadow-sm hover:scale-110 transition-transform cursor-pointer"
+        >
+          <Heart
+            size={16}
+            className={isFav ? 'fill-red-500 text-red-500' : 'text-stone-600'}
+          />
+        </button>
         {restaurant.hero_image_url ? (
           <img
             src={restaurant.hero_image_url}

@@ -177,6 +177,8 @@ function MenuItemCard({ item, restaurant }: { item: MenuItem; restaurant: Restau
               quantity: 1,
               restaurantId: restaurant.id,
               restaurantName: restaurant.name,
+              restaurantLat: restaurant.lat,
+              restaurantLng: restaurant.lng,
             })
           }
           className="inline-flex items-center gap-1 rounded-lg border-0 bg-[var(--red)] px-3 py-2 text-xs font-bold text-white cursor-pointer hover:bg-[hsl(14_75%_40%)] transition-colors disabled:cursor-not-allowed disabled:opacity-50"

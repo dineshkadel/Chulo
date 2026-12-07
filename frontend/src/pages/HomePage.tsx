@@ -334,6 +334,45 @@ function PartnerSection() {
   )
 }
 
+function RecommendedSection({ navigate }: { navigate: (to: Route) => void }) {
+  const [recs, setRecs] = useState<(Restaurant & { reason?: string })[]>([])
+
+  useEffect(() => {
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token')
+    fetch('/api/v1/recommendations?limit=6', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((r) => r.json())
+      .then((json: { data?: { recommendations?: (Restaurant & { reason?: string })[] } }) => {
+        setRecs(json.data?.recommendations ?? [])
+      })
+      .catch(() => {})
+  }, [])
+
+  if (recs.length === 0) return null
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-8 pt-6 pb-8">
+      <div className="mb-4">
+        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight m-0">Recommended for you</h2>
+        <p className="text-xs text-[var(--muted)] m-0 mt-1">
+          Personalized using your order history &amp; restaurant similarity
+        </p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {recs.map((r) => (
+          <div key={r.id} className="space-y-1.5 cursor-pointer" onClick={() => navigate(`/restaurant/${r.id}`)}>
+            <RestaurantCard restaurant={r} />
+            {r.reason && (
+              <p className="text-[11px] font-semibold text-[var(--brand)] px-1 m-0">{r.reason}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 // main
 export function HomePage({ navigate }: { navigate: (to: Route) => void }) {
   const { coordinates, detectLocation } = useLocationContext()
@@ -351,6 +390,7 @@ export function HomePage({ navigate }: { navigate: (to: Route) => void }) {
         </p>
       )}
       <CategoriesSection categories={categories} loading={loading} />
+      <RecommendedSection navigate={navigate} />
       <RestaurantsSection restaurants={restaurants} loading={loading} navigate={navigate} detectLocation={detectLocation} />
       <HowItWorksSection />
       <PartnerSection />

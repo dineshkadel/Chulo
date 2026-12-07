@@ -265,13 +265,45 @@ export function RestaurantDashboardPage({ route, navigate }: {
           <DashboardTopBar route={route} profile={profile} name={name} onOpenMenu={() => setDrawerOpen(true)} />
           <div className="flex-1 p-4 sm:p-7">
             <div className="mx-auto max-w-7xl">
-              {route === '/vendor/dashboard' && <RestaurantOverview onManageOrders={() => select('/vendor/orders')} />}
-              <Suspense fallback={<div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">Loading page…</div>}>
-                {route === '/vendor/orders' && <RestaurantOrdersPage />}
-                {route === '/vendor/menu' && <RestaurantMenuPage />}
-                {route === '/vendor/reviews' && <RestaurantReviewsPage profile={profile} />}
-                {route === '/vendor/settings' && <RestaurantSettingsPage onProfileUpdate={setProfile} />}
-              </Suspense>
+              {profile && !profile.is_active ? (
+                <div className="rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-xs space-y-4">
+                  <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-amber-100 text-amber-700">
+                    <Store size={28} />
+                  </div>
+                  <h2 className="text-xl font-black text-[var(--ink)] m-0">
+                    Pending Admin Approval
+                  </h2>
+                  <p className="text-sm text-stone-600 max-w-md mx-auto m-0">
+                    Your restaurant account is currently inactive and waiting for admin verification. Once approved, you will be able to manage your menu, orders, and settings.
+                  </p>
+                  <div className="flex items-center justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="px-4 py-2 rounded-xl bg-[var(--red)] text-white text-xs font-bold hover:bg-[#b83b20] cursor-pointer"
+                    >
+                      Refresh Status
+                    </button>
+                    <button
+                      type="button"
+                      onClick={logout}
+                      className="px-4 py-2 rounded-xl border border-stone-200 bg-white text-stone-700 text-xs font-bold hover:bg-stone-50 cursor-pointer"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {route === '/vendor/dashboard' && <RestaurantOverview onManageOrders={() => select('/vendor/orders')} />}
+                  <Suspense fallback={<div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">Loading page…</div>}>
+                    {route === '/vendor/orders' && <RestaurantOrdersPage />}
+                    {route === '/vendor/menu' && <RestaurantMenuPage />}
+                    {route === '/vendor/reviews' && <RestaurantReviewsPage profile={profile} />}
+                    {route === '/vendor/settings' && <RestaurantSettingsPage onProfileUpdate={setProfile} />}
+                  </Suspense>
+                </>
+              )}
             </div>
           </div>
         </div>

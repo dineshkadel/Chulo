@@ -1,4 +1,5 @@
 import { request } from './client'
+import type { Order, OrderStatus } from '../types/order'
 
 export interface AdminCustomerItem {
   id: number
@@ -328,5 +329,76 @@ export async function getAdminRestaurantOrders(
 ): Promise<AdminRestaurantOrderItem[]> {
   return request<AdminRestaurantOrderItem[]>(`/admin/restaurants/${id}/orders?limit=${limit}`)
 }
+
+export interface AdminDashboardSummary {
+  total_revenue: number
+  total_orders: number
+  active_orders: number
+  restaurants: number
+  active_restaurants: number
+  customers: number
+  riders: number
+  active_riders: number
+  recent_orders: Order[]
+  active_order_flow: Order[]
+}
+
+export interface AdminMenuCatalogItem {
+  id: number
+  name: string
+  price: number
+  is_available: boolean
+  restaurant_id: number
+  restaurant_name: string
+  food_category_id: number
+  category_name: string
+  description?: string
+  image_url?: string
+}
+
+export interface AdminReviewItem {
+  id: number
+  stars: number
+  text: string
+  is_visible: boolean
+  created_at: string
+  user: { display_name: string }
+  restaurant: { name: string }
+}
+
+export async function getAdminDashboard(): Promise<AdminDashboardSummary> {
+  return request<AdminDashboardSummary>('/admin/dashboard')
+}
+
+export async function getAdminOrders(status?: OrderStatus): Promise<{ orders: Order[]; total: number }> {
+  const qs = status ? `?status=${encodeURIComponent(status)}&limit=100` : '?limit=100'
+  return request<{ orders: Order[]; total: number }>(`/admin/orders${qs}`)
+}
+
+export async function updateAdminOrderStatus(id: number, status: OrderStatus): Promise<Order> {
+  return request<Order>(`/admin/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) })
+}
+
+export async function getAdminMenuCatalog(search?: string): Promise<AdminMenuCatalogItem[]> {
+  return request<AdminMenuCatalogItem[]>(`/admin/menu-items${search ? `?search=${encodeURIComponent(search)}` : ''}`)
+}
+
+export async function getAdminReviews(): Promise<AdminReviewItem[]> {
+  return request<AdminReviewItem[]>('/admin/reviews')
+}
+
+export async function updateAdminReviewVisibility(id: number, isVisible: boolean): Promise<{ is_visible: boolean }> {
+  return request(`/admin/reviews/${id}/visibility`, { method: 'PATCH', body: JSON.stringify({ is_visible: isVisible }) })
+}
+
+export interface FoodCategoryItem { id: number; name: string; image?: string; item_count: number }
+export interface AdminMenuItemPayload { restaurant_id: number; food_category_id: number; name: string; description?: string; price: number; image_url?: string; is_available: boolean }
+export async function getAdminFoodCategories(): Promise<FoodCategoryItem[]> { return request<FoodCategoryItem[]>('/admin/menu/categories') }
+export async function createAdminFoodCategory(name: string, image?: string): Promise<FoodCategoryItem> { return request<FoodCategoryItem>('/food-categories', { method: 'POST', body: JSON.stringify({ name, image: image || undefined }) }) }
+export async function updateAdminFoodCategory(id: number, name: string, image?: string): Promise<FoodCategoryItem> { return request<FoodCategoryItem>(`/food-categories/${id}`, { method: 'PATCH', body: JSON.stringify({ name, image: image || undefined }) }) }
+export async function deleteAdminFoodCategory(id: number): Promise<{ message: string }> { return request<{ message: string }>(`/food-categories/${id}`, { method: 'DELETE' }) }
+export async function createAdminMenuItem(payload: AdminMenuItemPayload): Promise<AdminMenuCatalogItem> { return request<AdminMenuCatalogItem>('/admin/menu-items', { method: 'POST', body: JSON.stringify(payload) }) }
+export async function updateAdminMenuItem(id: number, payload: AdminMenuItemPayload): Promise<AdminMenuCatalogItem> { return request<AdminMenuCatalogItem>(`/admin/menu-items/${id}`, { method: 'PUT', body: JSON.stringify(payload) }) }
+export async function deleteAdminMenuItem(id: number): Promise<{ message: string }> { return request<{ message: string }>(`/admin/menu-items/${id}`, { method: 'DELETE' }) }
 
 

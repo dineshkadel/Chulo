@@ -49,7 +49,6 @@ export async function cancelOrder(orderId: number, reason?: string): Promise<Ord
   })
 }
 
-// ─── Restaurant Endpoints ──────────────────────────────────────────────────────
 
 function getRestaurantToken(): string | null {
   return localStorage.getItem('restaurant_access_token')

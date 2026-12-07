@@ -15,6 +15,7 @@ import { useCart } from '../../hooks/useCart'
 import { useAuth } from '../../hooks/useAuth'
 import { formatCurrency } from '../../utils/format'
 import { quoteDeliveryFee, createOrder } from '../../api/orders'
+import { ApiError } from '../../types/api'
 import type { QuoteDeliveryFeeResult } from '../../types/order'
 import type { Route } from '../../App'
 import { DeliveryLocationMapPicker } from './DeliveryLocationMapPicker'
@@ -524,7 +525,16 @@ export function CartDrawer({
       onClose()
       navigate('/orders')
     } catch (err) {
-      setOrderError(err instanceof Error ? err.message : 'Failed to place order')
+      if (err instanceof ApiError) {
+        console.error('Failed to place order:', err)
+        setOrderError(
+          import.meta.env.DEV && err.detail
+            ? `${err.message}: ${err.detail}`
+            : err.message,
+        )
+      } else {
+        setOrderError(err instanceof Error ? err.message : 'Failed to place order')
+      }
     } finally {
       setSubmitting(false)
     }

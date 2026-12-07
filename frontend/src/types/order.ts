@@ -56,6 +56,16 @@ export interface OrderDeliveryPersonInfo {
   avg_rating: number
 }
 
+export interface OrderPaymentInfo {
+  id: number
+  method: 'ESEWA' | 'COD' | string
+  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED' | string
+  amount: number
+  transaction_uuid: string
+  transaction_code?: string
+  paid_at?: string
+}
+
 export interface Order {
   id: number
   user_id: number
@@ -77,6 +87,7 @@ export interface Order {
   restaurant?: OrderRestaurantInfo
   customer?: OrderCustomerInfo
   delivery_person?: OrderDeliveryPersonInfo
+  payment?: OrderPaymentInfo
   created_at: string
   updated_at: string
 }

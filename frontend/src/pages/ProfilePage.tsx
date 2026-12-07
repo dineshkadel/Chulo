@@ -748,51 +748,101 @@ export function ProfilePage({ navigate }: { navigate: (to: Route) => void }) {
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
-                {orders.map((o) => (
-                  <div
-                    key={o.id}
-                    className="p-5 rounded-2xl border border-stone-200 bg-[#fffdfa] hover:shadow-md transition-shadow flex flex-col md:flex-row md:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-black text-sm text-[var(--red)]">#CH-{o.id}</span>
-                        <OrderStatusBadge status={o.status} />
-                        <span className="text-xs text-stone-400">
-                          {new Date(o.created_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <h4 className="font-bold text-base text-stone-900 m-0">
-                        {o.restaurant?.name || `Restaurant #${o.restaurant_id}`}
-                      </h4>
-                      <p className="text-xs text-stone-500 m-0">
-                        📍 {o.delivery_address}
-                      </p>
-                      <p className="text-xs text-stone-600 m-0 pt-1">
-                        {o.items?.map((i) => `${i.quantity}x ${i.name}`).join(', ')}
-                      </p>
-                    </div>
+              (() => {
+                const activeOrders = orders.filter(
+                  (o) => !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(o.status)
+                )
+                const pastOrders = orders.filter((o) =>
+                  ['DELIVERED', 'CANCELLED', 'REJECTED'].includes(o.status)
+                )
 
-                    <div className="flex md:flex-col items-center md:items-end justify-between shrink-0 gap-3 pt-3 md:pt-0 border-t md:border-t-0 border-stone-100">
-                      <div className="text-right">
-                        <span className="text-[11px] text-stone-400 block">Total</span>
-                        <span className="font-black text-base text-stone-900">
-                          {formatCurrency(o.total)}
-                        </span>
+                const renderOrderCard = (o: Order) => {
+                  const needsPayment =
+                    ['ACCEPTED', 'PREPARING', 'READY', 'ASSIGNED', 'PICKED_UP'].includes(o.status) &&
+                    !o.payment
+
+                  return (
+                    <div
+                      key={o.id}
+                      className="p-5 rounded-2xl border border-stone-200 bg-[#fffdfa] hover:shadow-md transition-shadow flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-black text-sm text-[var(--red)]">#CH-{o.id}</span>
+                          <OrderStatusBadge status={o.status} />
+                          {o.payment?.status === 'COMPLETED' && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                              Paid ({o.payment.method === 'COD' ? 'COD' : 'eSewa'})
+                            </span>
+                          )}
+                          {o.payment?.method === 'COD' && o.payment?.status === 'PENDING' && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                              Cash on Delivery
+                            </span>
+                          )}
+                          {needsPayment && (
+                            <span className="px-2 py-0.5 rounded-full bg-red-100 text-[var(--red)] text-[10px] font-bold animate-pulse">
+                              Choose Payment
+                            </span>
+                          )}
+                          <span className="text-xs text-stone-400">
+                            {new Date(o.created_at).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <h4 className="font-bold text-base text-stone-900 m-0">
+                          {o.restaurant?.name || `Restaurant #${o.restaurant_id}`}
+                        </h4>
+                        <p className="text-xs text-stone-500 m-0">
+                          📍 {o.delivery_address}
+                        </p>
+                        <p className="text-xs text-stone-600 m-0 pt-1">
+                          {o.items?.map((i) => `${i.quantity}x ${i.name}`).join(', ')}
+                        </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setTrackingOrderId(o.id)}
-                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--red)] text-white text-xs font-bold hover:bg-[#b83b20] transition-colors shadow-xs cursor-pointer"
-                      >
-                        <Eye size={14} />
-                        Track & Details
-                      </button>
+                      <div className="flex md:flex-col items-center md:items-end justify-between shrink-0 gap-3 pt-3 md:pt-0 border-t md:border-t-0 border-stone-100">
+                        <div className="text-right">
+                          <span className="text-[11px] text-stone-400 block">Total</span>
+                          <span className="font-black text-base text-stone-900">
+                            {formatCurrency(o.total)}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setTrackingOrderId(o.id)}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--red)] text-white text-xs font-bold hover:bg-[#b83b20] transition-colors shadow-xs cursor-pointer"
+                        >
+                          <Eye size={14} />
+                          {needsPayment ? 'Pay & Track' : 'Track & Details'}
+                        </button>
+                      </div>
                     </div>
+                  )
+                }
+
+                return (
+                  <div className="space-y-6">
+                    {activeOrders.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--red)] m-0">
+                          Current & Pending Orders ({activeOrders.length})
+                        </h3>
+                        <div className="space-y-3">{activeOrders.map(renderOrderCard)}</div>
+                      </div>
+                    )}
+
+                    {pastOrders.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 m-0">
+                          Order History ({pastOrders.length})
+                        </h3>
+                        <div className="space-y-3">{pastOrders.map(renderOrderCard)}</div>
+                      </div>
+                    )}
                   </div>
-                ))}
-              </div>
+                )
+              })()
             )}
           </div>
         )}

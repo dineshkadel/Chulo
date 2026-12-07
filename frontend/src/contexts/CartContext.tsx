@@ -47,12 +47,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.CART, JSON.stringify(items))
-    } catch {}
+    } catch (error) {
+      console.error('Failed to save cart to local storage:', error)
+    }
   }, [items])
 
   const restaurantId = items.length > 0 ? items[0].restaurantId : null
 
-  // Allow items from multiple restaurants to coexist in the cart
+  // Allow items from multiple restaurants in the cart
   const addItem = (item: CartItem) => {
     setItems((prev) => {
       const existingIndex = prev.findIndex((i) => i.menu_item_id === item.menu_item_id)
@@ -70,11 +72,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return [...prev, item]
     })
   }
-
   const removeItem = (menuItemId: number) => {
     setItems((prev) => prev.filter((i) => i.menu_item_id !== menuItemId))
   }
-
   const updateQuantity = (menuItemId: number, quantity: number) => {
     if (quantity <= 0) {
       removeItem(menuItemId)
@@ -84,15 +84,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       prev.map((i) => (i.menu_item_id === menuItemId ? { ...i, quantity } : i))
     )
   }
-
   const clearRestaurant = (targetRestaurantId: number) => {
     setItems((prev) => prev.filter((i) => i.restaurantId !== targetRestaurantId))
   }
-
   const clearCart = () => {
     setItems([])
   }
-
   // Group items by restaurant for Foodmandu/DoorDash-style multi-restaurant orders
   const restaurantGroups = useMemo<RestaurantCartGroup[]>(() => {
     const map = new Map<number, RestaurantCartGroup>()
@@ -149,6 +146,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   )
 }
 
+// The provider and its context hook are intentionally colocated.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useCartContext(): CartContextType {
   const context = useContext(CartContext)
   if (!context) {

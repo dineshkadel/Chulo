@@ -1,175 +1,47 @@
-import { useState } from 'react'
-import {
-  Plus,
-  Search,
-  UtensilsCrossed,
-} from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Edit3, Plus, Search, Trash2, UtensilsCrossed, X } from 'lucide-react'
+import { createAdminFoodCategory, createAdminMenuItem, deleteAdminFoodCategory, deleteAdminMenuItem, getAdminFoodCategories, getAdminMenuCatalog, getAdminRestaurants, updateAdminFoodCategory, updateAdminMenuItem, type AdminMenuCatalogItem, type AdminMenuItemPayload, type FoodCategoryItem } from '../../../api/adminApi'
 
-interface FoodCategoryItem {
-  id: number
-  name: string
-  image?: string
-  item_count: number
-}
-
-interface CatalogMenuItem {
-  id: number
-  name: string
-  restaurant: string
-  category: string
-  price: number
-  is_available: boolean
-}
-
-const INITIAL_CATEGORIES: FoodCategoryItem[] = [
-  { id: 1, name: 'Momo & Dumplings', item_count: 28 },
-  { id: 2, name: 'Thakali & Traditional Thali', item_count: 14 },
-  { id: 3, name: 'Biryani & Pulao', item_count: 19 },
-  { id: 4, name: 'Pizza & Pasta', item_count: 32 },
-  { id: 5, name: 'Burgers & Sandwiches', item_count: 24 },
-  { id: 6, name: 'Beverages & Lassi', item_count: 16 },
-]
-
-const INITIAL_CATALOG: CatalogMenuItem[] = [
-  { id: 1, name: 'Steamed Chicken Momo (10 pcs)', restaurant: 'Himalayan Momo Ghar', category: 'Momo & Dumplings', price: 280, is_available: true },
-  { id: 2, name: 'C-Momo (Chilli Momo)', restaurant: 'Himalayan Momo Ghar', category: 'Momo & Dumplings', price: 340, is_available: true },
-  { id: 3, name: 'Special Thakali Set (Mutton)', restaurant: 'Thakali Kitchen Hub', category: 'Thakali & Traditional Thali', price: 650, is_available: true },
-  { id: 4, name: 'Hyderabadi Chicken Dum Biryani', restaurant: 'Bawarchi Biryani House', category: 'Biryani & Pulao', price: 480, is_available: true },
-  { id: 5, name: 'Woodfired Margherita Pizza', restaurant: 'Kathmandu Pizza Co.', category: 'Pizza & Pasta', price: 580, is_available: false },
-]
+const emptyItem: AdminMenuItemPayload = { restaurant_id: 0, food_category_id: 0, name: '', description: '', price: 0, image_url: '', is_available: true }
 
 export function AdminMenuTab() {
-  const [categories, setCategories] = useState<FoodCategoryItem[]>(INITIAL_CATEGORIES)
-  const [items] = useState<CatalogMenuItem[]>(INITIAL_CATALOG)
-  const [newCatName, setNewCatName] = useState('')
+  const [categories, setCategories] = useState<FoodCategoryItem[]>([])
+  const [items, setItems] = useState<AdminMenuCatalogItem[]>([])
+  const [restaurants, setRestaurants] = useState<{ id: number; name: string }[]>([])
   const [search, setSearch] = useState('')
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryImage, setCategoryImage] = useState('')
+  const [editingCategory, setEditingCategory] = useState<FoodCategoryItem | null>(null)
+  const [itemForm, setItemForm] = useState<AdminMenuItemPayload>(emptyItem)
+  const [editingItem, setEditingItem] = useState<AdminMenuCatalogItem | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleAddCategory = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newCatName.trim()) return
-    const newCategory: FoodCategoryItem = {
-      id: Date.now(),
-      name: newCatName.trim(),
-      item_count: 0,
-    }
-    setCategories((prev) => [...prev, newCategory])
-    setNewCatName('')
+  const load = useCallback(async () => {
+    try {
+      setError(null)
+      const [categoryData, itemData, restaurantData] = await Promise.all([getAdminFoodCategories(), getAdminMenuCatalog(), getAdminRestaurants({ limit: 100 })])
+      setCategories(categoryData); setItems(itemData); setRestaurants(restaurantData.restaurants.map(r => ({ id: r.id, name: r.name })))
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not load menu management data') }
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const saveCategory = async (event: React.FormEvent) => {
+    event.preventDefault()
+    try {
+      if (editingCategory) await updateAdminFoodCategory(editingCategory.id, categoryName, categoryImage)
+      else await createAdminFoodCategory(categoryName, categoryImage)
+      setCategoryName(''); setCategoryImage(''); setEditingCategory(null); await load()
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save category') }
   }
+  const editCategory = (category: FoodCategoryItem) => { setEditingCategory(category); setCategoryName(category.name); setCategoryImage(category.image || '') }
+  const removeCategory = async (id: number) => { if (!window.confirm('Delete this category? Categories with menu items cannot be deleted.')) return; try { await deleteAdminFoodCategory(id); await load() } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not delete category') } }
+  const saveItem = async (event: React.FormEvent) => { event.preventDefault(); try { if (editingItem) await updateAdminMenuItem(editingItem.id, itemForm); else await createAdminMenuItem(itemForm); setEditingItem(null); setItemForm(emptyItem); await load() } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save menu item') } }
+  const editItem = (item: AdminMenuCatalogItem) => { setEditingItem(item); setItemForm({ restaurant_id: item.restaurant_id, food_category_id: item.food_category_id, name: item.name, description: item.description || '', price: item.price, image_url: item.image_url || '', is_available: item.is_available }) }
+  const removeItem = async (id: number) => { if (!window.confirm('Delete this menu item?')) return; try { await deleteAdminMenuItem(id); await load() } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not delete menu item') } }
 
-  const filteredItems = items.filter(
-    (i) =>
-      i.name.toLowerCase().includes(search.toLowerCase()) ||
-      i.restaurant.toLowerCase().includes(search.toLowerCase()) ||
-      i.category.toLowerCase().includes(search.toLowerCase())
-  )
-
-  return (
-    <div className="space-y-8">
-      {/* ── Global Food Categories Section ── */}
-      <div className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-stone-100 pb-4">
-          <div>
-            <h2 className="m-0 text-base font-bold text-[var(--ink)]">Global Food Categories</h2>
-            <p className="m-0 text-xs text-stone-500">
-              Standardized categories used by all partner restaurants across Chulo
-            </p>
-          </div>
-
-          {/* Add Category Form */}
-          <form onSubmit={handleAddCategory} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="New category name..."
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              className="h-10 rounded-xl border border-stone-200 px-3 text-xs focus:border-[var(--red)] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="flex items-center gap-1.5 rounded-xl bg-[var(--red)] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#b83b20] transition-colors cursor-pointer"
-            >
-              <Plus size={15} /> Add
-            </button>
-          </form>
-        </div>
-
-        {/* Categories cards */}
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-          {categories.map((cat) => (
-            <div
-              key={cat.id}
-              className="flex flex-col justify-between rounded-xl border border-stone-200 bg-[#fffaf4] p-4 text-center hover:border-[var(--red)]/50 transition-all"
-            >
-              <span className="mx-auto grid h-10 w-10 place-items-center rounded-xl bg-orange-100 text-[var(--red)]">
-                <UtensilsCrossed size={18} />
-              </span>
-              <p className="mt-2 text-xs font-bold text-[var(--ink)] line-clamp-1">{cat.name}</p>
-              <span className="mt-1 text-[11px] text-stone-400 font-medium">
-                {cat.item_count} items listed
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Catalog Items Moderation ── */}
-      <div className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-stone-100 pb-4">
-          <div>
-            <h2 className="m-0 text-base font-bold text-[var(--ink)]">Global Menu Items Catalog</h2>
-            <p className="m-0 text-xs text-stone-500">Overview and moderation of dishes across all restaurants</p>
-          </div>
-
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input
-              type="search"
-              placeholder="Search dish, restaurant, category..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-10 w-64 rounded-xl border border-stone-200 bg-white pl-9 pr-3 text-xs focus:border-[var(--red)] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-[11px] font-bold uppercase tracking-wider text-stone-400 border-b border-stone-100">
-              <tr>
-                <th className="pb-3">Item Name</th>
-                <th className="pb-3">Restaurant</th>
-                <th className="pb-3">Category</th>
-                <th className="pb-3">Price</th>
-                <th className="pb-3">Availability</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100 font-medium">
-              {filteredItems.map((item) => (
-                <tr key={item.id} className="hover:bg-stone-50/60 transition-colors">
-                  <td className="py-3 font-bold text-[var(--ink)]">{item.name}</td>
-                  <td className="py-3 text-stone-600">{item.restaurant}</td>
-                  <td className="py-3">
-                    <span className="inline-block rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600">
-                      {item.category}
-                    </span>
-                  </td>
-                  <td className="py-3 font-bold text-[var(--red)]">Rs.{item.price}</td>
-                  <td className="py-3">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                        item.is_available ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-100 text-stone-500'
-                      }`}
-                    >
-                      <span className={`h-1.5 w-1.5 rounded-full ${item.is_available ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-                      {item.is_available ? 'In Stock' : 'Sold Out'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  )
+  return <div className="space-y-8">
+    {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+    <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs"><div className="flex flex-col gap-3 border-b border-stone-100 pb-4"><div><h2 className="m-0 text-base font-bold">Global Food Categories</h2><p className="m-0 text-xs text-stone-500">Category image, name, and menu item count across all restaurants.</p></div><form onSubmit={saveCategory} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><input required minLength={2} value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Category name" className="h-10 rounded-xl border border-stone-200 px-3 text-xs"/><input value={categoryImage} onChange={e => setCategoryImage(e.target.value)} placeholder="Image URL (optional)" className="h-10 rounded-xl border border-stone-200 px-3 text-xs"/><button className="flex items-center justify-center gap-1 rounded-xl bg-[var(--red)] px-4 text-xs font-bold text-white"><Plus size={15}/>{editingCategory ? 'Save' : 'Add'}</button></form>{editingCategory && <button onClick={() => { setEditingCategory(null); setCategoryName(''); setCategoryImage('') }} className="self-start text-xs font-bold text-stone-500">Cancel edit</button>}</div><div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{categories.map(category => <article key={category.id} className="overflow-hidden rounded-xl border border-stone-200 bg-[#fffaf4]"><div className="h-24 bg-stone-100">{category.image ? <img src={category.image} alt="" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center text-[var(--red)]"><UtensilsCrossed size={24}/></div>}</div><div className="p-4"><div className="flex items-start justify-between gap-2"><div><p className="m-0 font-bold text-[var(--ink)]">{category.name}</p><p className="m-0 text-xs text-stone-500">{category.item_count} menu items</p></div><div className="flex gap-1"><button onClick={() => editCategory(category)} title="Edit category" className="rounded p-1 text-stone-500 hover:bg-white"><Edit3 size={15}/></button><button onClick={() => void removeCategory(category.id)} title="Delete category" className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15}/></button></div></div></div></article>)}</div></section>
+    <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs"><div className="flex flex-col gap-4 border-b border-stone-100 pb-4"><div className="flex items-center justify-between"><div><h2 className="m-0 text-base font-bold">Menu Items</h2><p className="m-0 text-xs text-stone-500">Create and manage dishes for each restaurant.</p></div>{editingItem && <button onClick={() => { setEditingItem(null); setItemForm(emptyItem) }} className="flex items-center gap-1 text-xs font-bold text-stone-500"><X size={14}/> Cancel</button>}</div><form onSubmit={saveItem} className="grid gap-2 md:grid-cols-2 xl:grid-cols-4"><input required value={itemForm.name} onChange={e => setItemForm({...itemForm,name:e.target.value})} placeholder="Menu item name" className="h-10 rounded-xl border border-stone-200 px-3 text-xs"/><select required value={itemForm.restaurant_id} onChange={e => setItemForm({...itemForm,restaurant_id:Number(e.target.value)})} className="h-10 rounded-xl border border-stone-200 px-3 text-xs"><option value={0}>Select restaurant</option>{restaurants.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select><select required value={itemForm.food_category_id} onChange={e => setItemForm({...itemForm,food_category_id:Number(e.target.value)})} className="h-10 rounded-xl border border-stone-200 px-3 text-xs"><option value={0}>Select category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><input required min={1} type="number" value={itemForm.price || ''} onChange={e => setItemForm({...itemForm,price:Number(e.target.value)})} placeholder="Price" className="h-10 rounded-xl border border-stone-200 px-3 text-xs"/><input value={itemForm.image_url || ''} onChange={e => setItemForm({...itemForm,image_url:e.target.value})} placeholder="Item image URL" className="h-10 rounded-xl border border-stone-200 px-3 text-xs"/><input value={itemForm.description || ''} onChange={e => setItemForm({...itemForm,description:e.target.value})} placeholder="Description" className="h-10 rounded-xl border border-stone-200 px-3 text-xs"/><label className="flex h-10 items-center gap-2 rounded-xl border border-stone-200 px-3 text-xs"><input type="checkbox" checked={itemForm.is_available} onChange={e => setItemForm({...itemForm,is_available:e.target.checked})}/> Available</label><button className="rounded-xl bg-[var(--red)] px-4 text-xs font-bold text-white">{editingItem ? 'Save item' : 'Add item'}</button></form></div><div className="relative mt-4"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search items, restaurant, category" className="h-10 w-full rounded-xl border border-stone-200 pl-9 pr-3 text-xs"/></div><div className="mt-4 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="border-b border-stone-100 text-stone-400"><tr><th className="pb-3">Item</th><th>Restaurant</th><th>Category</th><th>Price</th><th>Availability</th><th></th></tr></thead><tbody className="divide-y divide-stone-100">{items.filter(i => `${i.name} ${i.restaurant_name} ${i.category_name}`.toLowerCase().includes(search.toLowerCase())).map(item => <tr key={item.id}><td className="py-3 font-bold">{item.name}</td><td>{item.restaurant_name}</td><td>{item.category_name}</td><td>Rs.{item.price}</td><td>{item.is_available ? 'Available' : 'Sold out'}</td><td className="flex gap-1 py-2"><button onClick={() => editItem(item)} className="rounded p-1 text-stone-500 hover:bg-stone-100"><Edit3 size={15}/></button><button onClick={() => void removeItem(item.id)} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 size={15}/></button></td></tr>)}</tbody></table></div></section>
+  </div>
 }

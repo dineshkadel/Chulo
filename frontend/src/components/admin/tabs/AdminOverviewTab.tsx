@@ -1,274 +1,107 @@
-import {
-  Activity,
-  ArrowUpRight,
-  Bike,
-  CheckCircle2,
-  DollarSign,
-  ShoppingBag,
-  Store,
-  TrendingUp,
-  Users,
-} from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Activity, ArrowUpRight, Bike, DollarSign, ShoppingBag, Soup, Store, UserRound, Users } from 'lucide-react'
 import type { AdminTab } from '../AdminSidebar'
+import { getAdminDashboard, type AdminDashboardSummary } from '../../../api/adminApi'
 
 interface AdminOverviewTabProps {
   onNavigateTab: (tab: AdminTab) => void
 }
 
+const money = new Intl.NumberFormat('en-NP', { maximumFractionDigits: 0 })
+
 export function AdminOverviewTab({ onNavigateTab }: AdminOverviewTabProps) {
-  // Metric cards data
-  const metrics = [
-    {
-      label: 'Gross Platform Sales',
-      value: 'Rs.1,248,500',
-      change: '+14.2% vs last week',
-      icon: DollarSign,
-      color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      label: 'Active Orders',
-      value: '38',
-      change: '12 preparing, 9 in transit',
-      icon: ShoppingBag,
-      color: 'bg-orange-50 text-orange-700 border-orange-200',
-      tab: 'order' as AdminTab,
-    },
-    {
-      label: 'Partner Restaurants',
-      value: '42',
-      change: '38 open, 4 offline',
-      icon: Store,
-      color: 'bg-amber-50 text-amber-700 border-amber-200',
-      tab: 'restaurant' as AdminTab,
-    },
-    {
-      label: 'Delivery Fleet',
-      value: '26',
-      change: '18 active riders now',
-      icon: Bike,
-      color: 'bg-blue-50 text-blue-700 border-blue-200',
-      tab: 'delivery person' as AdminTab,
-    },
-    {
-      label: 'Registered Customers',
-      value: '1,420',
-      change: '+86 new this month',
-      icon: Users,
-      color: 'bg-purple-50 text-purple-700 border-purple-200',
-      tab: 'customer' as AdminTab,
-    },
-  ]
+  const [data, setData] = useState<AdminDashboardSummary | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  // Recent orders preview
-  const recentOrders = [
-    { id: '#ORD-1094', customer: 'Sujit Maharjan', restaurant: 'Himalayan Momo Ghar', amount: 980, status: 'PREPARING', time: '4 mins ago' },
-    { id: '#ORD-1093', customer: 'Aastha Shrestha', restaurant: 'Thakali Kitchen Hub', amount: 1450, status: 'ASSIGNED', time: '11 mins ago' },
-    { id: '#ORD-1092', customer: 'Bikash Karki', restaurant: 'Bawarchi Biryani', amount: 820, status: 'PICKED_UP', time: '18 mins ago' },
-    { id: '#ORD-1091', customer: 'Pooja Thapa', restaurant: 'Newari Khaja Ghar', amount: 640, status: 'DELIVERED', time: '32 mins ago' },
-    { id: '#ORD-1090', customer: 'Rohan Dangol', restaurant: 'Kathmandu Pizza Co.', amount: 1200, status: 'PLACED', time: '41 mins ago' },
-  ]
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'PLACED':
-        return 'bg-amber-100 text-amber-800'
-      case 'PREPARING':
-        return 'bg-blue-100 text-blue-800'
-      case 'ASSIGNED':
-      case 'PICKED_UP':
-        return 'bg-purple-100 text-purple-800'
-      case 'DELIVERED':
-        return 'bg-emerald-100 text-emerald-800'
-      default:
-        return 'bg-stone-100 text-stone-700'
+  const load = useCallback(async () => {
+    try {
+      setError(null)
+      setData(await getAdminDashboard())
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not load dashboard')
     }
-  }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const metrics = data ? [
+    ['Gross Platform Sales', `Rs.${money.format(data.total_revenue)}`, `${data.total_orders} total orders`, DollarSign, 'bg-emerald-50 text-emerald-700 border-emerald-200', undefined],
+    ['Active Orders', String(data.active_orders), 'Preparing or out for delivery', ShoppingBag, 'bg-orange-50 text-orange-700 border-orange-200', 'order'],
+    ['Partner Restaurants', String(data.restaurants), `${data.active_restaurants} active`, Store, 'bg-amber-50 text-amber-700 border-amber-200', 'restaurant'],
+    ['Delivery Fleet', String(data.riders), `${data.active_riders} active riders`, Bike, 'bg-blue-50 text-blue-700 border-blue-200', 'delivery person'],
+    ['Registered Customers', String(data.customers), 'Customer accounts', Users, 'bg-purple-50 text-purple-700 border-purple-200', 'customer'],
+  ] as const : []
 
   return (
     <div className="space-y-6">
-      {/* Top Welcome Banner */}
       <div className="rounded-3xl bg-gradient-to-r from-[#1e1209] via-[#2c180d] to-[#140c06] p-6 text-white shadow-xl sm:p-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-200"><Activity size={16} className="text-emerald-400" /> Chulo Operations Hub</div>
+        <h2 className="mt-2 font-[family-name:var(--display)] text-2xl font-bold sm:text-3xl">Live platform overview</h2>
+        <p className="mt-1 text-xs text-orange-100/70 sm:text-sm">Metrics and orders below are loaded directly from the operational database.</p>
+      </div>
+
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+      {!data && !error && <div className="py-16 text-center text-sm text-stone-500">Loading dashboard data...</div>}
+
+      {data && <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {metrics.map(([label, value, detail, Icon, color, tab]) => (
+            <button key={label} type="button" onClick={() => tab && onNavigateTab(tab as AdminTab)} className="rounded-2xl border bg-white p-5 text-left shadow-xs transition-all hover:shadow-md">
+              <div className="flex items-center justify-between"><span className="text-xs font-bold text-stone-500">{label}</span><span className={`grid h-8 w-8 place-items-center rounded-xl border ${color}`}><Icon size={16} /></span></div>
+              <p className="mt-3 text-2xl font-black text-[var(--ink)]">{value}</p>
+              <span className="text-[11px] text-stone-500">{detail}</span>
+            </button>
+          ))}
+        </div>
+
+        <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-200">
-              <Activity size={16} className="text-emerald-400" />
-              <span>Chulo Operations Hub</span>
-            </div>
-            <h2 className="mt-2 font-[family-name:var(--display)] text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Welcome back to Admin Command
-            </h2>
-            <p className="mt-1 max-w-xl text-xs text-orange-100/70 sm:text-sm">
-              Live oversight across customers, restaurants, delivery fleet, and orders. All services operating normally with automated proximity dispatch enabled.
-            </p>
+            <h3 className="m-0 text-base font-bold">Quick Links</h3>
+            <p className="m-0 text-xs text-stone-500">Jump straight to a management workspace.</p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2.5">
-            <button
-              onClick={() => onNavigateTab('order')}
-              className="flex items-center gap-2 rounded-xl bg-[var(--red)] px-4 py-2.5 text-xs font-bold text-white shadow-md transition-transform hover:scale-105 cursor-pointer"
-            >
-              <ShoppingBag size={15} /> View Live Orders
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <button type="button" onClick={() => onNavigateTab('order')} className="flex items-center gap-3 rounded-xl border border-stone-100 bg-[#fffaf4] p-4 text-left transition-all hover:border-[var(--red)]/40 hover:shadow-sm">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-100 text-orange-700"><ShoppingBag size={18} /></span>
+              <span><strong className="block text-sm text-[var(--ink)]">Orders</strong><span className="text-xs text-stone-500">Manage live orders</span></span>
             </button>
-            <button
-              onClick={() => onNavigateTab('delivery person')}
-              className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/20 cursor-pointer"
-            >
-              <Bike size={15} /> Monitor Fleet
+            <button type="button" onClick={() => onNavigateTab('delivery person')} className="flex items-center gap-3 rounded-xl border border-stone-100 bg-[#fffaf4] p-4 text-left transition-all hover:border-[var(--red)]/40 hover:shadow-sm">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-100 text-blue-700"><Bike size={18} /></span>
+              <span><strong className="block text-sm text-[var(--ink)]">Delivery Persons</strong><span className="text-xs text-stone-500">Monitor the fleet</span></span>
+            </button>
+            <button type="button" onClick={() => onNavigateTab('menu')} className="flex items-center gap-3 rounded-xl border border-stone-100 bg-[#fffaf4] p-4 text-left transition-all hover:border-[var(--red)]/40 hover:shadow-sm">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-100 text-amber-700"><Soup size={18} /></span>
+              <span><strong className="block text-sm text-[var(--ink)]">Menu</strong><span className="text-xs text-stone-500">Review food catalog</span></span>
+            </button>
+            <button type="button" onClick={() => onNavigateTab('customer')} className="flex items-center gap-3 rounded-xl border border-stone-100 bg-[#fffaf4] p-4 text-left transition-all hover:border-[var(--red)]/40 hover:shadow-sm">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-purple-100 text-purple-700"><UserRound size={18} /></span>
+              <span><strong className="block text-sm text-[var(--ink)]">Customers</strong><span className="text-xs text-stone-500">Manage accounts</span></span>
             </button>
           </div>
-        </div>
-      </div>
+        </section>
 
-      {/* KPI Metrics Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {metrics.map((m, i) => {
-          const Icon = m.icon
-          return (
-            <div
-              key={i}
-              onClick={() => m.tab && onNavigateTab(m.tab)}
-              className={`rounded-2xl border bg-white p-5 shadow-xs transition-all ${
-                m.tab ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md' : ''
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-stone-500">{m.label}</span>
-                <span className={`grid h-8 w-8 place-items-center rounded-xl border ${m.color}`}>
-                  <Icon size={16} />
-                </span>
-              </div>
-              <p className="mt-3 text-2xl font-black text-[var(--ink)] tracking-tight">{m.value}</p>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-stone-500">
-                <span>{m.change}</span>
-                {m.tab && <ArrowUpRight size={13} className="text-stone-400" />}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Main Grid: Live Orders + Quick Fleet Status */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Recent Orders - 2 cols */}
-        <div className="lg:col-span-2 rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
+        <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
           <div className="flex items-center justify-between border-b border-stone-100 pb-4">
-            <div>
-              <h3 className="m-0 text-base font-bold text-[var(--ink)]">Recent Platform Orders</h3>
-              <p className="m-0 text-xs text-stone-500">Live feed across all partner restaurants</p>
-            </div>
-            <button
-              onClick={() => onNavigateTab('order')}
-              className="text-xs font-bold text-[var(--red)] hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              View all orders <ArrowUpRight size={14} />
-            </button>
+            <div><h3 className="m-0 text-base font-bold">Active Order Flow</h3><p className="m-0 text-xs text-stone-500">Orders currently being prepared or delivered</p></div>
+            <button onClick={() => onNavigateTab('order')} className="flex items-center gap-1 text-xs font-bold text-[var(--red)]">Manage orders <ArrowUpRight size={14} /></button>
           </div>
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-stone-100 text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                  <th className="pb-3">Order ID</th>
-                  <th className="pb-3">Customer</th>
-                  <th className="pb-3">Restaurant</th>
-                  <th className="pb-3">Amount</th>
-                  <th className="pb-3">Status</th>
-                  <th className="pb-3">Time</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100 font-medium">
-                {recentOrders.map((o) => (
-                  <tr key={o.id} className="hover:bg-stone-50/70 transition-colors">
-                    <td className="py-3 font-mono font-bold text-[var(--ink)]">{o.id}</td>
-                    <td className="py-3 text-stone-700">{o.customer}</td>
-                    <td className="py-3 text-stone-600">{o.restaurant}</td>
-                    <td className="py-3 font-bold text-[var(--ink)]">Rs.{o.amount}</td>
-                    <td className="py-3">
-                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${getStatusBadge(o.status)}`}>
-                        {o.status}
-                      </span>
-                    </td>
-                    <td className="py-3 text-stone-400 text-[11px]">{o.time}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {data.active_order_flow.map(order => (
+              <button key={order.id} type="button" onClick={() => onNavigateTab('order')} className="rounded-xl border border-stone-100 bg-[#fffaf4] p-4 text-left transition-shadow hover:shadow-sm">
+                <div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-black text-[var(--ink)]">#{order.id}</span><span className="rounded-full bg-orange-100 px-2 py-1 text-[10px] font-bold text-orange-800">{order.status.replace('_', ' ')}</span></div>
+                <p className="mt-3 truncate text-sm font-bold text-[var(--ink)]">{order.restaurant?.name || 'Restaurant'}</p>
+                <p className="mt-1 truncate text-xs text-stone-500">{order.customer?.display_name || 'Customer'}</p>
+                <div className="mt-3 flex items-center justify-between text-[11px] text-stone-500"><span>Updated {new Date(order.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span className="font-bold text-[var(--ink)]">Rs.{money.format(order.total)}</span></div>
+              </button>
+            ))}
+            {data.active_order_flow.length === 0 && <p className="col-span-full py-8 text-center text-sm text-stone-400">No active orders right now.</p>}
           </div>
-        </div>
+        </section>
 
-        {/* Quick System & Fleet Status - 1 col */}
-        <div className="space-y-6">
-          {/* Dispatch health card */}
-          <div className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
-            <h3 className="m-0 text-base font-bold text-[var(--ink)]">Assignment Engine</h3>
-            <p className="m-0 mt-0.5 text-xs text-stone-500">Smart proximity dispatch algorithm</p>
-
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center justify-between rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
-                <span className="flex items-center gap-2 font-bold">
-                  <CheckCircle2 size={16} className="text-emerald-600" /> Auto-Assign Status
-                </span>
-                <span className="font-semibold uppercase tracking-wider text-[10px] bg-emerald-200/60 px-2 py-0.5 rounded-full">
-                  Active
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs py-1 border-b border-stone-100">
-                <span className="text-stone-500">Search Radius</span>
-                <span className="font-bold text-[var(--ink)]">5.0 km</span>
-              </div>
-              <div className="flex items-center justify-between text-xs py-1 border-b border-stone-100">
-                <span className="text-stone-500">Available Riders</span>
-                <span className="font-bold text-emerald-600">18 Online</span>
-              </div>
-              <div className="flex items-center justify-between text-xs py-1">
-                <span className="text-stone-500">Avg. Acceptance Time</span>
-                <span className="font-bold text-[var(--ink)]">2.4 mins</span>
-              </div>
-            </div>
-
-            <button
-              onClick={() => onNavigateTab('setting')}
-              className="mt-4 w-full rounded-xl border border-stone-200 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
-            >
-              Configure Dispatch Engine
-            </button>
-          </div>
-
-          {/* Quick Actions Card */}
-          <div className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
-            <h3 className="m-0 text-base font-bold text-[var(--ink)]">Admin Quick Links</h3>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-              <button
-                onClick={() => onNavigateTab('restaurant')}
-                className="flex flex-col items-center justify-center rounded-xl border border-stone-100 bg-[#fffaf4] p-3 text-center font-bold text-stone-700 hover:border-[var(--red)]/40 hover:text-[var(--red)] transition-all cursor-pointer"
-              >
-                <Store size={18} className="mb-1 text-[var(--red)]" />
-                <span>Add Restaurant</span>
-              </button>
-              <button
-                onClick={() => onNavigateTab('delivery person')}
-                className="flex flex-col items-center justify-center rounded-xl border border-stone-100 bg-[#fffaf4] p-3 text-center font-bold text-stone-700 hover:border-[var(--red)]/40 hover:text-[var(--red)] transition-all cursor-pointer"
-              >
-                <Bike size={18} className="mb-1 text-blue-600" />
-                <span>Verify Rider</span>
-              </button>
-              <button
-                onClick={() => onNavigateTab('menu')}
-                className="flex flex-col items-center justify-center rounded-xl border border-stone-100 bg-[#fffaf4] p-3 text-center font-bold text-stone-700 hover:border-[var(--red)]/40 hover:text-[var(--red)] transition-all cursor-pointer"
-              >
-                <TrendingUp size={18} className="mb-1 text-amber-600" />
-                <span>Food Categories</span>
-              </button>
-              <button
-                onClick={() => onNavigateTab('customer')}
-                className="flex flex-col items-center justify-center rounded-xl border border-stone-100 bg-[#fffaf4] p-3 text-center font-bold text-stone-700 hover:border-[var(--red)]/40 hover:text-[var(--red)] transition-all cursor-pointer"
-              >
-                <Users size={18} className="mb-1 text-purple-600" />
-                <span>Customer Log</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+        <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 shadow-xs">
+          <div className="flex items-center justify-between border-b border-stone-100 pb-4"><div><h3 className="m-0 text-base font-bold">Recent Platform Orders</h3><p className="m-0 text-xs text-stone-500">Latest orders across all restaurants</p></div><button onClick={() => onNavigateTab('order')} className="flex items-center gap-1 text-xs font-bold text-[var(--red)]">View all <ArrowUpRight size={14} /></button></div>
+          <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-stone-400"><tr><th>Order</th><th>Customer</th><th>Restaurant</th><th>Total</th><th>Status</th><th>Created</th></tr></thead><tbody className="divide-y divide-stone-100">{data.recent_orders.map(order => <tr key={order.id}><td className="py-3 font-mono font-bold">#{order.id}</td><td>{order.customer?.display_name || '-'}</td><td>{order.restaurant?.name || '-'}</td><td className="font-bold">Rs.{money.format(order.total)}</td><td><span className="rounded-full bg-stone-100 px-2 py-1 text-[10px] font-bold">{order.status}</span></td><td className="text-stone-400">{new Date(order.created_at).toLocaleString()}</td></tr>)}{data.recent_orders.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-stone-400">No orders yet.</td></tr>}</tbody></table></div>
+        </section>
+      </>}
     </div>
   )
 }

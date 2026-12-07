@@ -1,5 +1,27 @@
 export function formatCurrency(amount: number): string {
-  return `Rs. ${amount.toLocaleString('en-IN')}`
+  return `Rs.${amount.toLocaleString('en-IN')}`
+}
+
+export function formatCuisines(cuisineTypes?: string): string {
+  const value = cuisineTypes?.trim()
+  if (!value) return ''
+
+  if (value.startsWith('[')) {
+    try {
+      const cuisines = JSON.parse(value)
+      if (Array.isArray(cuisines)) return cuisines.map(String).join(', ')
+    } catch {
+      // Fall through to the database-array formatter below.
+    }
+  }
+
+  return value
+    .replace(/^\{/, '')
+    .replace(/\}$/, '')
+    .split(',')
+    .map((cuisine) => cuisine.trim().replace(/^"|"$/g, ''))
+    .filter(Boolean)
+    .join(', ')
 }
 
 export function formatDistance(distanceKm: number): string {
