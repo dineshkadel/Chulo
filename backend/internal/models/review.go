@@ -11,6 +11,7 @@ type Review struct {
 	OrderID      uint   `gorm:"not null;uniqueIndex:idx_reviews_user_order" json:"order_id"`
 	Stars        int    `gorm:"type:smallint;not null;check:stars >= 1 AND stars <= 5" json:"stars"`
 	Text         string `gorm:"type:text" json:"text,omitempty"`
+	IsVisible    bool   `gorm:"not null;default:true" json:"is_visible"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
