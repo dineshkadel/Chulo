@@ -71,7 +71,7 @@ func main() {
 	deliveryPersonRepo := repository.NewDeliveryPersonRepository(db)
 	deliveryPersonAuthService := services.NewDeliveryPersonAuthService(deliveryPersonRepo, jwtSecret)
 	deliveryPersonAuthHandler := handlers.NewDeliveryPersonAuthHandler(deliveryPersonAuthService)
-	deliveryPersonHandler := handlers.NewDeliveryPersonHandler(db)
+	deliveryPersonHandler := handlers.NewDeliveryPersonHandler(db, jwtSecret)
 	deliveryPersonAuthMiddleware := appMiddleware.DeliveryPersonAuthMiddleware(deliveryPersonAuthService)
 
 	menuRepo := repository.NewMenuRepository(db)
@@ -86,6 +86,11 @@ func main() {
 	paymentService := services.NewPaymentService(paymentRepo, orderRepo)
 	paymentHandler := handlers.NewPaymentHandler(paymentService)
 
+	recommendationService := services.NewRecommendationService(db)
+	recommendationHandler := handlers.NewRecommendationHandler(recommendationService, db)
+	favoriteHandler := handlers.NewFavoriteHandler(db)
+	interactionHandler := handlers.NewInteractionHandler(db)
+
 	// Background worker to auto-cancel PLACED orders after 10 minutes without restaurant acceptance
 	services.StartAutoCancelWorker(context.Background(), db)
 
@@ -96,6 +101,7 @@ func main() {
 	adminRestaurantRepo := repository.NewAdminRestaurantRepository(db)
 	adminRestaurantService := services.NewAdminRestaurantService(adminRestaurantRepo)
 	adminRestaurantHandler := handlers.NewAdminRestaurantHandler(adminRestaurantService)
+	adminDashboardHandler := handlers.NewAdminDashboardHandler(db)
 
 	r := chi.NewRouter()
 
@@ -212,6 +218,14 @@ func main() {
 		})
 
 		// Global food categories are public to read and admin-managed to edit.
+		v1.Get("/recommendations", recommendationHandler.GetRecommendations)
+		v1.Get("/reviews/recent", recommendationHandler.ListPublicReviews)
+		v1.Group(func(fav chi.Router) {
+			fav.Use(authMiddleware)
+			fav.Get("/favorites", favoriteHandler.ListFavorites)
+			fav.Post("/favorites/{restaurantID}", favoriteHandler.ToggleFavorite)
+			fav.Post("/interactions", interactionHandler.TrackInteraction)
+		})
 		v1.Get("/food-categories", menuHandler.ListCategories)
 		v1.Group(func(admin chi.Router) {
 			admin.Use(authMiddleware)
@@ -225,6 +239,14 @@ func main() {
 		v1.Route("/admin", func(admin chi.Router) {
 			admin.Use(authMiddleware)
 			admin.Use(appMiddleware.AdminOnly)
+			admin.Get("/dashboard", adminDashboardHandler.Summary)
+			admin.Get("/menu/categories", adminDashboardHandler.ListCategories)
+			admin.Get("/menu-items", adminDashboardHandler.ListAdminMenuItems)
+			admin.Post("/menu-items", adminDashboardHandler.CreateAdminMenuItem)
+			admin.Put("/menu-items/{id}", adminDashboardHandler.UpdateAdminMenuItem)
+			admin.Delete("/menu-items/{id}", adminDashboardHandler.DeleteAdminMenuItem)
+			admin.Get("/reviews", adminDashboardHandler.ListReviews)
+			admin.Patch("/reviews/{id}/visibility", adminDashboardHandler.SetReviewVisibility)
 
 			// Customers
 			admin.Get("/customers", adminCustomerHandler.ListCustomers)
@@ -263,6 +285,7 @@ func main() {
 		// Delivery person authentication, profile and order routes
 		v1.Route("/delivery-persons", func(delivery chi.Router) {
 			delivery.With(authMiddleware).Get("/check", deliveryPersonHandler.CheckIsRider)
+			delivery.With(authMiddleware).Post("/auth/switch", deliveryPersonHandler.SwitchFromUser)
 			delivery.Post("/auth/register", deliveryPersonAuthHandler.Register)
 			delivery.Post("/auth/login", deliveryPersonAuthHandler.Login)
 			delivery.Post("/auth/refresh", deliveryPersonAuthHandler.RefreshToken)
@@ -270,6 +293,7 @@ func main() {
 				protected.Use(deliveryPersonAuthMiddleware)
 				protected.Get("/me", deliveryPersonAuthHandler.GetMe)
 				protected.Put("/me/details", deliveryPersonHandler.UpdateMyDetails)
+				protected.Patch("/me/status", deliveryPersonHandler.ToggleMyOnlineStatus)
 				protected.Get("/orders", orderHandler.GetDeliveryOrders)
 				protected.Patch("/orders/{id}/status", orderHandler.UpdateDeliveryOrderStatus)
 			})

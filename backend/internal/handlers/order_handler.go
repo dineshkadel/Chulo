@@ -133,8 +133,6 @@ func (h *OrderHandler) CancelOrder(w http.ResponseWriter, r *http.Request) {
 	dto.WriteJSON(w, http.StatusOK, order, nil)
 }
 
-// ─── Restaurant Handlers ──────────────────────────────────────────────────────
-
 func (h *OrderHandler) GetRestaurantOrders(w http.ResponseWriter, r *http.Request) {
 	restaurantID, err := middleware.GetRestaurantID(r.Context())
 	if err != nil {

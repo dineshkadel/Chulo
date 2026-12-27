@@ -1,0 +1,44 @@
+id,name,cuisine_types,dietary_tags,description,price_tier,avg_rating,review_count,is_active,lat,lng,area
+1,Kathmandu Momo House,"Nepali, Momo, Tibetan","Non-Veg, Spicy","Authentic steamed and jhol momo, thukpa, and Himalayan snacks",1,3.9,12,true,27.716515,85.3085,Thamel
+2,Himalayan Steam Momo,"Nepali, Momo, Tibetan","Non-Veg, Spicy","Authentic steamed and jhol momo, thukpa, and Himalayan snacks",1,3.9,8,true,27.690875,85.338238,Baneshwor
+3,Momo Junction,"Nepali, Momo, Tibetan","Non-Veg, Spicy","Authentic steamed and jhol momo, thukpa, and Himalayan snacks",1,0.0,0,true,27.677594,85.347226,Koteshwor
+4,Yeti Dumpling Corner,"Nepali, Momo, Tibetan","Non-Veg, Spicy","Authentic steamed and jhol momo, thukpa, and Himalayan snacks",1,0.0,0,true,27.716693,85.342742,Chabahil
+5,Sherpa Momo Ghar,"Nepali, Momo, Tibetan","Non-Veg, Spicy","Authentic steamed and jhol momo, thukpa, and Himalayan snacks",1,4.0,130,true,27.725285,85.361028,Boudha
+6,Newa Khaja Ghar,"Newari, Nepali","Non-Veg, Spicy","Traditional Newari khaja set with choila, bara, and samaybaji",2,4.7,8,true,27.671315,85.321638,Patan Durbar
+7,Bhaktapur Newari Kitchen,"Newari, Nepali","Non-Veg, Spicy","Traditional Newari khaja set with choila, bara, and samaybaji",2,4.4,320,true,27.669676,85.427136,Bhaktapur
+8,Newa Lahana,"Newari, Nepali","Non-Veg, Spicy","Traditional Newari khaja set with choila, bara, and samaybaji",2,4.0,320,true,27.66612,85.278456,Kirtipur
+9,Thakali Bhanchha,"Nepali, Thakali","Non-Veg, Veg","Home-style Thakali dal bhat set with gundruk, achar, and local meat curry",2,3.9,25,true,27.715305,85.317537,Durbar Marg
+10,Mustang Thakali Kitchen,"Nepali, Thakali","Non-Veg, Veg","Home-style Thakali dal bhat set with gundruk, achar, and local meat curry",2,4.8,45,true,27.726312,85.324976,Lazimpat
+11,Annapurna Bhojanalaya,"Nepali, Thakali","Non-Veg, Veg","Home-style Thakali dal bhat set with gundruk, achar, and local meat curry",1,4.4,3,true,27.706046,85.314389,New Road
+12,Pizza Pahad,"Italian, Pizza, Continental","Non-Veg, Veg","Wood-fired pizza, pasta, garlic bread, and fresh Italian dishes",2,0.0,0,true,27.674011,85.306426,Jhamsikhel
+13,Fire & Dough,"Italian, Pizza, Continental","Non-Veg, Veg","Wood-fired pizza, pasta, garlic bread, and fresh Italian dishes",3,4.9,12,false,27.723265,85.319026,Lazimpat
+14,Valley Pizzeria,"Italian, Pizza, Continental","Non-Veg, Veg","Wood-fired pizza, pasta, garlic bread, and fresh Italian dishes",2,4.3,3,true,27.678872,85.314223,Pulchowk
+15,Burger Baje,"Fast Food, Burger, Western",Non-Veg,"Juicy burgers, crispy fried chicken, fries, and milkshakes",1,3.7,8,true,27.719283,85.314754,Thamel
+16,Crunch Bites,"Fast Food, Burger, Western",Non-Veg,"Juicy burgers, crispy fried chicken, fries, and milkshakes",1,3.8,130,true,27.688506,85.343278,Baneshwor
+17,Patty Republic,"Fast Food, Burger, Western",Non-Veg,"Juicy burgers, crispy fried chicken, fries, and milkshakes",2,3.8,80,true,27.684987,85.322197,Kupondole
+18,Lucky Chowmein Corner,"Chinese, Indo-Chinese, Noodles","Non-Veg, Spicy, Veg","Chowmein, fried rice, chilli chicken, and hot Indo-Chinese street favourites",1,0.0,0,true,27.696558,85.315163,Sundhara
+19,Dragon Wok Kathmandu,"Chinese, Indo-Chinese, Noodles","Non-Veg, Spicy, Veg","Chowmein, fried rice, chilli chicken, and hot Indo-Chinese street favourites",2,4.5,3,true,27.738352,85.327714,Maharajgunj
+20,Wok Express,"Chinese, Indo-Chinese, Noodles","Non-Veg, Spicy, Veg","Chowmein, fried rice, chilli chicken, and hot Indo-Chinese street favourites",1,4.7,80,true,27.717448,85.345389,Chabahil
+21,Tandoori Tadka,"Indian, North Indian, Curry","Non-Veg, Veg","North Indian curries, tandoori, butter naan, and paneer specialties",3,4.2,130,true,27.708874,85.314533,Durbar Marg
+22,Curry Leaf Kitchen,"Indian, North Indian, Curry","Non-Veg, Veg","North Indian curries, tandoori, butter naan, and paneer specialties",2,0.0,0,true,27.728464,85.325848,Lazimpat
+23,Naan Stop,"Indian, North Indian, Curry","Non-Veg, Veg","North Indian curries, tandoori, butter naan, and paneer specialties",2,4.7,8,true,27.72633,85.332885,Baluwatar
+24,Nawabi Biryani House,"Mughlai, Biryani, Indian","Halal, Non-Veg, Spicy","Halal dum biryani, kebabs, and rich Mughlai curries",2,4.5,130,true,27.706281,85.309782,New Road
+25,Mughal Darbar,"Mughlai, Biryani, Indian","Halal, Non-Veg, Spicy","Halal dum biryani, kebabs, and rich Mughlai curries",3,0.0,0,true,27.737338,85.331984,Maharajgunj
+26,Biryani Bazaar,"Mughlai, Biryani, Indian","Halal, Non-Veg, Spicy","Halal dum biryani, kebabs, and rich Mughlai curries",1,3.7,3,true,27.681686,85.345641,Koteshwor
+27,Himal Coffee & Bakery,"Cafe, Bakery, Continental","Non-Veg, Veg","Specialty coffee, fresh pastries, sandwiches, and all-day breakfast",2,0.0,0,true,27.668931,85.310218,Jawalakhel
+28,Brew Mountain Cafe,"Cafe, Bakery, Continental","Non-Veg, Veg","Specialty coffee, fresh pastries, sandwiches, and all-day breakfast",2,4.4,320,true,27.673909,85.305166,Jhamsikhel
+29,Patan Pastry Lab,"Cafe, Bakery, Continental","Non-Veg, Veg","Specialty coffee, fresh pastries, sandwiches, and all-day breakfast",2,3.9,130,false,27.6748,85.317301,Pulchowk
+30,The Garden Cafe,"Cafe, Bakery, Continental","Non-Veg, Veg","Specialty coffee, fresh pastries, sandwiches, and all-day breakfast",3,4.3,320,true,27.717028,85.313193,Thamel
+31,Tsering Thukpa Ghar,"Tibetan, Himalayan, Soup","Non-Veg, Veg","Hearty thukpa, tingmo, shaphale, and butter tea in Boudha style",1,4.0,12,true,27.718356,85.362426,Boudha
+32,Monastery View Kitchen,"Tibetan, Himalayan, Soup","Non-Veg, Veg","Hearty thukpa, tingmo, shaphale, and butter tea in Boudha style",2,0.0,0,true,27.721408,85.365243,Boudha
+33,Lhasa Thenthuk,"Tibetan, Himalayan, Soup","Non-Veg, Veg","Hearty thukpa, tingmo, shaphale, and butter tea in Boudha style",1,4.6,3,true,27.712447,85.316138,Thamel
+34,Shanti Pure Veg,"Vegetarian, Nepali, Indian","Veg, Vegan","Pure vegetarian thalis, dosa, and wholesome plant-based meals",1,4.4,25,true,27.683192,85.315288,Kupondole
+35,Sattvik Thali House,"Vegetarian, Nepali, Indian","Veg, Vegan","Pure vegetarian thalis, dosa, and wholesome plant-based meals",1,3.9,25,true,27.695278,85.338319,Baneshwor
+36,Green Leaf Veg,"Vegetarian, Nepali, Indian","Veg, Vegan","Pure vegetarian thalis, dosa, and wholesome plant-based meals",2,4.7,8,true,27.681791,85.318996,Pulchowk
+37,Sekuwa Sansar,"Nepali, BBQ, Sekuwa","Non-Veg, Spicy","Charcoal sekuwa, sukuti, buff chilli, and pub-style Nepali grill snacks",2,3.9,8,true,27.717294,85.347359,Chabahil
+38,Bhatti Sukuti Ghar,"Nepali, BBQ, Sekuwa","Non-Veg, Spicy","Charcoal sekuwa, sukuti, buff chilli, and pub-style Nepali grill snacks",1,3.9,8,true,27.664682,85.276442,Kirtipur
+39,Charcoal Chulo,"Nepali, BBQ, Sekuwa","Non-Veg, Spicy","Charcoal sekuwa, sukuti, buff chilli, and pub-style Nepali grill snacks",2,4.9,320,true,27.727809,85.333075,Baluwatar
+40,Tokyo Seoul Bites,"Japanese, Korean, Asian","Non-Veg, Veg","Ramen, sushi rolls, bibimbap, and Korean fried chicken",3,4.2,210,true,27.729868,85.319306,Lazimpat
+41,Kimchi & Ramen Hub,"Japanese, Korean, Asian","Non-Veg, Veg","Ramen, sushi rolls, bibimbap, and Korean fried chicken",3,4.5,130,true,27.67767,85.302014,Jhamsikhel
+42,Mithai Mandir,"Sweets, Snacks, Nepali",Veg,"Fresh jalebi, samosa, sel roti, lal mohan, and masala chiya",1,4.3,12,true,27.702511,85.314284,New Road
+43,Chiya Chautari,"Sweets, Snacks, Nepali",Veg,"Fresh jalebi, samosa, sel roti, lal mohan, and masala chiya",1,4.4,3,true,27.701819,85.312533,Sundhara

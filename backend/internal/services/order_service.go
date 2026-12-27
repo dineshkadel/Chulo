@@ -236,7 +236,7 @@ func (s *orderService) CancelOrder(ctx context.Context, customerID, orderID uint
 	return &resp, nil
 }
 
-// ─── Restaurant Operations ────────────────────────────────────────────────────
+//  Restaurant Operations
 
 func (s *orderService) GetRestaurantOrders(ctx context.Context, restaurantID uint, status string, limit, offset int) ([]dto.OrderResponse, int64, error) {
 	orders, total, err := s.repo.GetOrdersByRestaurant(ctx, restaurantID, status, limit, offset)
@@ -346,7 +346,7 @@ func (s *orderService) tryAutoAssignDeliveryPerson(ctx context.Context, order *m
 	}
 }
 
-// ─── Delivery Person Operations ───────────────────────────────────────────────
+//  Delivery Person Operations
 
 func (s *orderService) GetDeliveryOrders(ctx context.Context, deliveryPersonID uint, status string, limit, offset int) ([]dto.OrderResponse, int64, error) {
 	orders, total, err := s.repo.GetOrdersByDeliveryPerson(ctx, deliveryPersonID, status, limit, offset)
@@ -369,12 +369,29 @@ func (s *orderService) UpdateDeliveryOrderStatus(ctx context.Context, deliveryPe
 	if err != nil {
 		return nil, err
 	}
+	targetStatus := models.OrderStatus(req.Status)
+	currentStatus := order.Status
+
+	// Allow any verified delivery person to claim an unassigned READY order (READY -> ASSIGNED)
+	if currentStatus == models.OrderStatusReady && targetStatus == models.OrderStatusAssigned {
+		if order.DeliveryPersonID != nil {
+			return nil, ErrUnauthorizedOrderOp
+		}
+		notes := req.Notes
+		if notes == "" {
+			notes = "Order claimed by delivery rider"
+		}
+		updated, err := s.repo.AssignDeliveryPerson(ctx, orderID, deliveryPersonID, models.OrderStatusReady, models.OrderStatusAssigned, deliveryPersonID, "delivery_person", notes)
+		if err != nil {
+			return nil, err
+		}
+		resp := toOrderResponse(updated)
+		return &resp, nil
+	}
+
 	if order.DeliveryPersonID == nil || *order.DeliveryPersonID != deliveryPersonID {
 		return nil, ErrUnauthorizedOrderOp
 	}
-
-	targetStatus := models.OrderStatus(req.Status)
-	currentStatus := order.Status
 
 	// Allowed Delivery Person transitions:
 	// ASSIGNED -> PICKED_UP
@@ -405,8 +422,7 @@ func (s *orderService) UpdateDeliveryOrderStatus(ctx context.Context, deliveryPe
 	return &resp, nil
 }
 
-// ─── Admin Operations ─────────────────────────────────────────────────────────
-
+// Admin Operations
 func (s *orderService) GetAllOrders(ctx context.Context, status string, limit, offset int) ([]dto.OrderResponse, int64, error) {
 	orders, total, err := s.repo.GetAllOrders(ctx, status, limit, offset)
 	if err != nil {

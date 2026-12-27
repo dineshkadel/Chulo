@@ -5,21 +5,24 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dineshkadel/backend/internal/dto"
 	appMiddleware "github.com/dineshkadel/backend/internal/middleware"
 	"github.com/dineshkadel/backend/internal/models"
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
 type DeliveryPersonHandler struct {
-	db *gorm.DB
+	db        *gorm.DB
+	jwtSecret string
 }
 
-func NewDeliveryPersonHandler(db *gorm.DB) *DeliveryPersonHandler {
-	return &DeliveryPersonHandler{db: db}
+func NewDeliveryPersonHandler(db *gorm.DB, jwtSecret string) *DeliveryPersonHandler {
+	return &DeliveryPersonHandler{db: db, jwtSecret: jwtSecret}
 }
 
 type UpdateDeliveryDetailsRequest struct {
@@ -240,23 +243,77 @@ func (h *DeliveryPersonHandler) AdminCreateDeliveryPerson(w http.ResponseWriter,
 		vt = "BIKE"
 	}
 
-	dp := models.DeliveryPerson{
-		UserID:             user.ID,
-		Status:             models.DeliveryStatusOffline,
-		VehicleType:        models.VehicleType(vt),
-		LicensePlate:       strings.TrimSpace(req.LicensePlate),
-		LicenseNumber:      strings.TrimSpace(req.LicenseNumber),
-		CitizenshipNumber:  strings.TrimSpace(req.CitizenshipNumber),
-		IsVerified:         true,
-		VerificationStatus: "APPROVED",
-		IsActive:           true,
-	}
-	if err := h.db.WithContext(r.Context()).Create(&dp).Error; err != nil {
-		dto.WriteError(w, http.StatusBadRequest, "CREATE_FAILED", "failed to create delivery person (may already exist)", err.Error())
+	var existingDP models.DeliveryPerson
+	if err := h.db.WithContext(r.Context()).Where("user_id = ?", user.ID).First(&existingDP).Error; err == nil {
+		dto.WriteError(w, http.StatusConflict, "ALREADY_EXISTS", "this user is already registered as a delivery rider", "")
 		return
 	}
 
-	dto.WriteJSON(w, http.StatusCreated, dp, nil)
+	pw := req.Password
+	if pw == "" {
+		pw = "Rider@1234"
+	}
+	dpHash, _ := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+
+	if err := h.db.WithContext(r.Context()).Table("delivery_people").Create(map[string]any{
+		"user_id":             user.ID,
+		"email":               email,
+		"password_hash":       string(dpHash),
+		"full_name":           strings.TrimSpace(req.DisplayName),
+		"phone":               strings.TrimSpace(req.Phone),
+		"status":              models.DeliveryStatusOffline,
+		"vehicle_type":        models.VehicleType(vt),
+		"license_plate":       strings.TrimSpace(req.LicensePlate),
+		"license_number":      strings.TrimSpace(req.LicenseNumber),
+		"citizenship_number":  strings.TrimSpace(req.CitizenshipNumber),
+		"is_verified":         true,
+		"verification_status": "APPROVED",
+		"is_active":           true,
+	}).Error; err != nil {
+		dto.WriteError(w, http.StatusBadRequest, "CREATE_FAILED", "failed to create delivery person", err.Error())
+		return
+	}
+
+	var created models.DeliveryPerson
+	_ = h.db.WithContext(r.Context()).Where("user_id = ?", user.ID).First(&created).Error
+	dto.WriteJSON(w, http.StatusCreated, created, nil)
+}
+
+// ToggleMyOnlineStatus updates the authenticated rider's status between AVAILABLE and OFFLINE.
+func (h *DeliveryPersonHandler) ToggleMyOnlineStatus(w http.ResponseWriter, r *http.Request) {
+	dpID, err := appMiddleware.GetDeliveryPersonID(r.Context())
+	if err != nil {
+		dto.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "delivery person authentication required", err.Error())
+		return
+	}
+
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		dto.WriteError(w, http.StatusBadRequest, "INVALID_JSON", "invalid request body", err.Error())
+		return
+	}
+
+	var dp models.DeliveryPerson
+	if err := h.db.WithContext(r.Context()).First(&dp, dpID).Error; err != nil {
+		dto.WriteError(w, http.StatusNotFound, "NOT_FOUND", "delivery person not found", err.Error())
+		return
+	}
+
+	next := strings.ToUpper(strings.TrimSpace(req.Status))
+	if next == "AVAILABLE" || next == "ONLINE" {
+		dp.Status = models.DeliveryStatusAvailable
+	} else {
+		dp.Status = models.DeliveryStatusOffline
+	}
+
+	if err := h.db.WithContext(r.Context()).Save(&dp).Error; err != nil {
+		dto.WriteError(w, http.StatusInternalServerError, "UPDATE_FAILED", "failed to update status", err.Error())
+		return
+	}
+
+	dto.WriteJSON(w, http.StatusOK, dp, nil)
 }
 
 type AdminUpdateDeliveryPersonRequest struct {
@@ -366,5 +423,53 @@ func (h *DeliveryPersonHandler) CheckIsRider(w http.ResponseWriter, r *http.Requ
 		"is_rider":            true,
 		"verification_status": dp.VerificationStatus,
 		"is_active":           dp.IsActive,
+	}, nil)
+}
+
+// SwitchFromUser issues a delivery_person access & refresh token for an already-authenticated customer.
+func (h *DeliveryPersonHandler) SwitchFromUser(w http.ResponseWriter, r *http.Request) {
+	userID, err := appMiddleware.GetUserID(r.Context())
+	if err != nil {
+		dto.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "customer authentication required", err.Error())
+		return
+	}
+
+	var dp models.DeliveryPerson
+	if err := h.db.WithContext(r.Context()).Where("user_id = ?", userID).First(&dp).Error; err != nil {
+		dto.WriteError(w, http.StatusNotFound, "NOT_FOUND", "no delivery person profile found for this user", err.Error())
+		return
+	}
+
+	now := time.Now()
+	accessClaims := jwt.MapClaims{
+		"delivery_person_id": dp.ID,
+		"role":               "delivery_person",
+		"token_type":         "access",
+		"exp":                now.Add(24 * time.Hour).Unix(),
+		"iat":                now.Unix(),
+	}
+	refreshClaims := jwt.MapClaims{
+		"delivery_person_id": dp.ID,
+		"role":               "delivery_person",
+		"token_type":         "refresh",
+		"exp":                now.Add(7 * 24 * time.Hour).Unix(),
+		"iat":                now.Unix(),
+	}
+
+	accessTok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims).SignedString([]byte(h.jwtSecret))
+	if err != nil {
+		dto.WriteError(w, http.StatusInternalServerError, "TOKEN_ERROR", "failed to sign access token", err.Error())
+		return
+	}
+	refreshTok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims).SignedString([]byte(h.jwtSecret))
+	if err != nil {
+		dto.WriteError(w, http.StatusInternalServerError, "TOKEN_ERROR", "failed to sign refresh token", err.Error())
+		return
+	}
+
+	dto.WriteJSON(w, http.StatusOK, map[string]any{
+		"access_token":    accessTok,
+		"refresh_token":   refreshTok,
+		"delivery_person": dp,
 	}, nil)
 }

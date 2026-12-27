@@ -172,7 +172,8 @@ func (r *orderRepository) GetOrdersByDeliveryPerson(ctx context.Context, deliver
 	var orders []models.Order
 	var total int64
 
-	query := r.db.WithContext(ctx).Model(&models.Order{}).Where("delivery_person_id = ?", deliveryPersonID)
+	query := r.db.WithContext(ctx).Model(&models.Order{}).
+		Where("delivery_person_id = ? OR (status = ? AND delivery_person_id IS NULL)", deliveryPersonID, models.OrderStatusReady)
 	if status != "" {
 		query = query.Where("status = ?", status)
 	}

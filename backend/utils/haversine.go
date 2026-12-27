@@ -3,7 +3,7 @@ package utils
 
 import "math"
 
-const earthRadiusKilometers = 6371.0
+const Radius = 6371.0
 
 // calculate the distnace between two point based on the longotuted n lattitides
 func HaversineDistance(latitude1, longitude1, latitude2, longitude2 float64) float64 {
@@ -17,7 +17,7 @@ func HaversineDistance(latitude1, longitude1, latitude2, longitude2 float64) flo
 		math.Cos(latitude1)*math.Cos(latitude2)*
 			math.Sin(longitudeDelta/2)*math.Sin(longitudeDelta/2)
 
-	return earthRadiusKilometers * 2 * math.Atan2(math.Sqrt(haversine), math.Sqrt(1-haversine))
+	return Radius * 2 * math.Atan2(math.Sqrt(haversine), math.Sqrt(1-haversine))
 }
 
 func degreesToRadians(degrees float64) float64 {

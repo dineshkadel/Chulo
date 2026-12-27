@@ -50,12 +50,40 @@ func AutoMigrateDB(db *gorm.DB) error {
 		&models.Review{},
 		&models.UserInteraction{},
 		&models.Payment{},
+		&models.FavoriteRestaurant{},
 	)
 	if err != nil {
 		return fmt.Errorf("auto-migrate: %w", err)
 	}
+	if err := syncOrderIDSequence(db); err != nil {
+		return fmt.Errorf("sync order ID sequence: %w", err)
+	}
 	log.Println("Database migration completed successfully")
 	return nil
+}
+
+func syncOrderIDSequence(db *gorm.DB) error {
+	return db.Exec(`
+DO $$
+DECLARE
+	sequence_name text := pg_get_serial_sequence('orders', 'id');
+	max_id bigint;
+	sequence_last_value bigint;
+	sequence_is_called boolean;
+BEGIN
+	IF sequence_name IS NULL THEN
+		RETURN;
+	END IF;
+
+	SELECT COALESCE(MAX(id), 0) INTO max_id FROM orders;
+	EXECUTE format('SELECT last_value, is_called FROM %s', sequence_name)
+		INTO sequence_last_value, sequence_is_called;
+
+	IF sequence_last_value < max_id OR (sequence_last_value = max_id AND NOT sequence_is_called) THEN
+		PERFORM setval(sequence_name::regclass, max_id, true);
+	END IF;
+END $$;
+`).Error
 }
 
 func migrateLegacyUserRoles(db *gorm.DB) error {
