@@ -1,8 +1,8 @@
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Heart } from 'lucide-react'
 import type { Restaurant } from '../../types/restaurant'
 import { formatCuisines } from '../../utils/format'
-import { toggleFavorite } from '../../api/favorites'
+import { getFavoriteIds, toggleFavorite } from '../../api/favorites'
 import { trackInteraction } from '../../api/interactions'
 
 function StarRating({ rating }: { rating: number }) {
@@ -51,6 +51,20 @@ export function RestaurantCard({
 }) {
   const [isFav, setIsFav] = useState(initialFavorite)
   const [toggling, setToggling] = useState(false)
+
+  useEffect(() => {
+    if (initialFavorite) {
+      setIsFav(true)
+      return
+    }
+    let active = true
+    void getFavoriteIds().then((ids) => {
+      if (active) setIsFav(ids.has(restaurant.id))
+    })
+    return () => {
+      active = false
+    }
+  }, [initialFavorite, restaurant.id])
 
   const handleToggleFavorite = async (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault()

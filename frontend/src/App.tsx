@@ -9,6 +9,7 @@ import { RestaurantDetailPage } from './pages/RestaurantDetailPage'
 import { MenuItemDetailPage } from './pages/MenuItemDetailPage'
 import { ExplorePage } from './pages/ExplorePage'
 import { OrdersPage } from './pages/OrdersPage'
+import { FavoritesPage } from './pages/FavoritesPage'
 import { PaymentSuccessPage } from './pages/PaymentSuccessPage'
 import { PaymentFailurePage } from './pages/PaymentFailurePage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
@@ -19,10 +20,10 @@ import { AuthProvider, CartProvider, LocationProvider, ThemeProvider } from './c
 import { useAuth } from './hooks/useAuth'
 import './App.css'
 
-export type Route = '/' | '/explore' | '/orders' | '/login' | '/register' | '/profile' | '/admin' | '/restaurant' | '/payment/success' | '/payment/failure' | `/restaurant/${number}` | `/restaurant/${number}/menu/${number}` | '/vendor/login' | '/vendor/register' | '/vendor/dashboard' | '/vendor/orders' | '/vendor/menu' | '/vendor/reviews' | '/vendor/settings' | '/delivery/login' | '/delivery/register' | '/delivery/dashboard'
+export type Route = '/' | '/explore' | '/orders' | '/favorites' | '/login' | '/register' | '/profile' | '/admin' | '/restaurant' | '/payment/success' | '/payment/failure' | `/restaurant/${number}` | `/restaurant/${number}/menu/${number}` | '/vendor/login' | '/vendor/register' | '/vendor/dashboard' | '/vendor/orders' | '/vendor/menu' | '/vendor/reviews' | '/vendor/settings' | '/delivery/login' | '/delivery/register' | '/delivery/dashboard'
 const routeFor = (path: string): Route =>
   path === '/login' || path === '/register' || path === '/profile' ||
-  path === '/explore' || path === '/orders' || path === '/restaurant' || path === '/admin' ||
+  path === '/explore' || path === '/orders' || path === '/favorites' || path === '/restaurant' || path === '/admin' ||
   path === '/payment/success' || path === '/payment/failure' ||
   path === '/vendor/login' || path === '/vendor/register' ||
   path === '/vendor/dashboard' || path === '/vendor/orders' || path === '/vendor/menu' || path === '/vendor/reviews' || path === '/vendor/settings' ||
@@ -89,6 +90,7 @@ function AppRoutes() {
       {route === '/' && <HomePage navigate={navigate} />}
       {route === '/explore' && <ExplorePage />}
       {route === '/orders' && <OrdersPage navigate={navigate} />}
+      {route === '/favorites' && <FavoritesPage navigate={navigate} />}
       {route === '/restaurant' && <RestaurantListPage navigate={navigate} />}
       {restaurantMatch && <RestaurantDetailPage restaurantId={Number(restaurantMatch[1])} />}
       {menuMatch && <MenuItemDetailPage restaurantId={Number(menuMatch[1])} menuItemId={Number(menuMatch[2])} />}

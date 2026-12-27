@@ -178,6 +178,7 @@ function ProfileMenu({
   activeOrderCount,
   onProfile,
   onOrders,
+  onFavorites,
   onDeliveryDashboard,
   onAdmin,
   onOpenCart,
@@ -188,6 +189,7 @@ function ProfileMenu({
   activeOrderCount: number
   onProfile: () => void
   onOrders: () => void
+  onFavorites: () => void
   onDeliveryDashboard?: () => void
   onAdmin?: () => void
   onOpenCart: () => void
@@ -278,6 +280,13 @@ function ProfileMenu({
                   {activeOrderCount} active
                 </span>
               )}
+            </button>
+
+            <button type="button" onClick={run(onFavorites)} className={menuItemClass}>
+              <MenuIcon>
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </MenuIcon>
+              Favorite Restaurants
             </button>
 
             {onDeliveryDashboard && (
@@ -537,11 +546,8 @@ export function Navbar({ navigate, compact }: { navigate: (to: Route) => void; c
                 activeOrderCount={activeOrderCount}
                 onProfile={() => go('/profile')}
                 onOrders={() => go('/orders')}
-                onDeliveryDashboard={
-                  isRider
-                    ? () => go(localStorage.getItem('delivery_access_token') ? '/delivery/dashboard' : '/delivery/login')
-                    : undefined
-                }
+                onFavorites={() => go('/favorites')}
+                onDeliveryDashboard={isRider ? () => go('/delivery/dashboard') : undefined}
                 onAdmin={() => go('/admin')}
                 onOpenCart={openCart}
                 onLogout={handleLogout}

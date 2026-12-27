@@ -621,12 +621,34 @@ function OrderRouteMap({ order }: { order: Order }) {
       map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 15 })
     }
 
+    let riderTimer: ReturnType<typeof setInterval> | null = null
+    if (points.length === 2 && restLat && restLng && (order.status === 'ASSIGNED' || order.status === 'PICKED_UP')) {
+      const riderIcon = L.divIcon({
+        className: 'tracker-rider-pin',
+        html: `<div style="width:32px;height:32px;background:#7c3aed;border:2px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(124,58,237,0.45);font-size:15px;">🛵</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      })
+      const riderMarker = L.marker([restLat, restLng], { icon: riderIcon, zIndexOffset: 500 })
+        .addTo(map)
+        .bindPopup(`<b>${order.delivery_person?.full_name || 'Delivery Rider'}</b><br/>On the way`)
+
+      let t = order.status === 'PICKED_UP' ? 0.25 : 0.05
+      riderTimer = setInterval(() => {
+        t = t >= 1 ? 0.05 : t + 0.008
+        const lat = restLat + (custLat - restLat) * t
+        const lng = restLng + (custLng - restLng) * t
+        riderMarker.setLatLng([lat, lng])
+      }, 150)
+    }
+
     const timer = setTimeout(() => map.invalidateSize(), 200)
     return () => {
       clearTimeout(timer)
+      if (riderTimer) clearInterval(riderTimer)
       map.remove()
     }
-  }, [hasRestCoords, hasCustCoords, restLat, restLng, custLat, custLng, order.restaurant?.name, order.delivery_address])
+  }, [hasRestCoords, hasCustCoords, restLat, restLng, custLat, custLng, order.restaurant?.name, order.delivery_address, order.status, order.delivery_person?.full_name])
 
   if (!hasRestCoords && !hasCustCoords) return null
 
@@ -638,6 +660,9 @@ function OrderRouteMap({ order }: { order: Order }) {
         </span>
         <div className="flex items-center gap-3 text-[11px] text-stone-500">
           {hasRestCoords && <span className="flex items-center gap-1">🍴 Kitchen</span>}
+          {(order.status === 'ASSIGNED' || order.status === 'PICKED_UP') && (
+            <span className="flex items-center gap-1 font-bold text-purple-700">🛵 Rider (Live)</span>
+          )}
           {hasCustCoords && <span className="flex items-center gap-1">📍 Your Pin</span>}
         </div>
       </div>

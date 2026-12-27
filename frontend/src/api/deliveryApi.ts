@@ -76,6 +76,20 @@ export async function checkIsRider(): Promise<boolean> {
   }
 }
 
+export async function switchToDeliverySession(): Promise<boolean> {
+  try {
+    const res = await request<{ access_token: string; refresh_token?: string }>('/delivery-persons/auth/switch', {
+      method: 'POST',
+    })
+    if (!res.access_token) return false
+    localStorage.setItem('delivery_access_token', res.access_token)
+    if (res.refresh_token) localStorage.setItem('delivery_refresh_token', res.refresh_token)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function deliveryLogin(email: string, password: string): Promise<{ access_token: string; refresh_token?: string; delivery_person?: DeliveryPersonProfile }> {
   const res = await fetch('/api/v1/delivery-persons/auth/login', {
     method: 'POST',
@@ -138,6 +152,23 @@ export async function getDeliveryMe(): Promise<DeliveryPersonProfile> {
   const json: ApiEnvelope<DeliveryPersonProfile> = await res.json().catch(() => ({}))
   if (!res.ok || !json.data) {
     throw new Error(json.error?.detail || json.error?.message || 'Failed to load profile')
+  }
+  return json.data
+}
+
+export async function toggleDeliveryOnlineStatus(status: 'AVAILABLE' | 'OFFLINE'): Promise<DeliveryPersonProfile> {
+  const token = getDeliveryToken()
+  const res = await fetch('/api/v1/delivery-persons/me/status', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ status }),
+  })
+  const json: ApiEnvelope<DeliveryPersonProfile> = await res.json().catch(() => ({}))
+  if (!res.ok || !json.data) {
+    throw new Error(json.error?.detail || json.error?.message || 'Failed to update status')
   }
   return json.data
 }

@@ -22,13 +22,24 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Route } from '../../App'
-import { getDeliveryMe, type DeliveryPersonProfile } from '../../api/deliveryApi'
+import { getDeliveryMe, switchToDeliverySession, toggleDeliveryOnlineStatus, type DeliveryPersonProfile } from '../../api/deliveryApi'
 import { getDeliveryOrders, updateDeliveryOrderStatus } from '../../api/orders'
 import type { Order, OrderStatus } from '../../types/order'
 import { OrderStatusBadge } from '../../components/order/OrderStatusBadge'
 import { formatCurrency, formatDateTime } from '../../utils/format'
 
 type RiderTab = 'dashboard' | 'orders' | 'history' | 'profile'
+
+function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000
+  const toRad = (d: number) => (d * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
 
 const NAV_ITEMS: { id: RiderTab; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -46,13 +57,23 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
   const [error, setError] = useState<string | null>(null)
   const [updatingId, setUpdatingId] = useState<number | null>(null)
   const [isOnline, setIsOnline] = useState(true)
+  const [simProgress, setSimProgress] = useState<Record<number, number>>({})
 
   const loadAll = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true)
-      const me = await getDeliveryMe()
+      let me: DeliveryPersonProfile
+      try {
+        me = await getDeliveryMe()
+      } catch {
+        const switched = await switchToDeliverySession()
+        if (!switched) throw new Error('Please log in again')
+        me = await getDeliveryMe()
+      }
       setProfile(me)
-      if (me.verification_status === 'APPROVED') {
+      setIsOnline(me.status !== 'OFFLINE')
+      const isApproved = me.verification_status === 'APPROVED' || me.is_verified
+      if (isApproved) {
         const res = await getDeliveryOrders(undefined, 50, 0)
         setOrders(res.orders || [])
       }
@@ -67,7 +88,9 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
   }, [])
 
   useEffect(() => {
-    if (!localStorage.getItem('delivery_access_token')) {
+    const hasDelivery = Boolean(localStorage.getItem('delivery_access_token'))
+    const hasCustomer = Boolean(localStorage.getItem('access_token') || localStorage.getItem('token'))
+    if (!hasDelivery && !hasCustomer) {
       navigate('/delivery/login')
       return
     }
@@ -80,6 +103,25 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
     return () => clearInterval(id)
   }, [profile?.verification_status, loadAll])
 
+  // Auto-simulate rider movement toward customer for PICKED_UP orders
+  useEffect(() => {
+    const pickedUp = orders.filter((o) => o.status === 'PICKED_UP')
+    if (pickedUp.length === 0) return
+    const id = setInterval(() => {
+      setSimProgress((prev) => {
+        const next = { ...prev }
+        for (const o of pickedUp) {
+          const cur = next[o.id] ?? 0.2
+          if (cur < 1) {
+            next[o.id] = Math.min(1, cur + 0.08)
+          }
+        }
+        return next
+      })
+    }, 1000)
+    return () => clearInterval(id)
+  }, [orders])
+
   const handleStatusChange = async (orderId: number, nextStatus: OrderStatus) => {
     try {
       setUpdatingId(orderId)
@@ -89,6 +131,17 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
       setError(err instanceof Error ? err.message : 'Failed to update order')
     } finally {
       setUpdatingId(null)
+    }
+  }
+
+  const handleToggleOnline = async () => {
+    const nextOnline = !isOnline
+    setIsOnline(nextOnline)
+    try {
+      const updated = await toggleDeliveryOnlineStatus(nextOnline ? 'AVAILABLE' : 'OFFLINE')
+      setProfile(updated)
+    } catch {
+      setIsOnline(!nextOnline)
     }
   }
 
@@ -229,7 +282,7 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
               {profile?.verification_status === 'APPROVED' && (
                 <button
                   type="button"
-                  onClick={() => setIsOnline((v) => !v)}
+                  onClick={() => void handleToggleOnline()}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                     isOnline
                       ? 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -263,7 +316,7 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
                 <div className="rounded-2xl border border-[#eadfd2] bg-white p-12 text-center text-sm text-stone-400">
                   Loading rider portal...
                 </div>
-              ) : profile && profile.verification_status !== 'APPROVED' ? (
+              ) : profile && profile.verification_status !== 'APPROVED' && !profile.is_verified ? (
                 <div className="rounded-2xl border border-[#eadfd2] bg-white p-8 space-y-4">
                   <div className="flex items-center gap-3">
                     {profile.verification_status === 'PENDING' ? (
@@ -353,7 +406,16 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
                           </div>
                         ) : (
                           <div className="space-y-3">
-                            {activeOrders.map((o) => (
+                            {activeOrders.map((o) => {
+                              const restLat = o.restaurant?.latitude || o.delivery_lat - 0.01
+                              const restLng = o.restaurant?.longitude || o.delivery_lng - 0.01
+                              const t = simProgress[o.id] ?? (o.status === 'PICKED_UP' ? 0.2 : 0)
+                              const curLat = restLat + (o.delivery_lat - restLat) * t
+                              const curLng = restLng + (o.delivery_lng - restLng) * t
+                              const distM = Math.round(distanceMeters(curLat, curLng, o.delivery_lat, o.delivery_lng))
+                              const within100m = distM <= 100
+
+                              return (
                               <div key={o.id} className="bg-white rounded-2xl border-2 border-[var(--red)]/25 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div className="space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
@@ -366,6 +428,13 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
                                     ) : (
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
                                         <Wallet size={11} /> Paid Online
+                                      </span>
+                                    )}
+                                    {o.status === 'PICKED_UP' && (
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                        within100m ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'
+                                      }`}>
+                                        {within100m ? `${distM}m away · Ready to deliver` : `${distM}m from customer`}
                                       </span>
                                     )}
                                   </div>
@@ -400,16 +469,18 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
                                   {o.status === 'PICKED_UP' && (
                                     <button
                                       type="button"
-                                      disabled={updatingId === o.id}
+                                      disabled={updatingId === o.id || !within100m}
+                                      title={within100m ? 'Complete delivery' : 'Move within 100m of customer to complete'}
                                       onClick={() => void handleStatusChange(o.id, 'DELIVERED')}
-                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                                     >
-                                      <CheckCircle2 size={14} /> Mark Delivered
+                                      <CheckCircle2 size={14} /> {within100m ? 'Mark Delivered' : 'Approaching (<100m)'}
                                     </button>
                                   )}
                                 </div>
                               </div>
-                            ))}
+                              )
+                            })}
                           </div>
                         )}
                       </section>
@@ -485,8 +556,27 @@ export function DeliveryDashboardPage({ navigate }: { navigate: (to: Route) => v
 
                   {/* PROFILE TAB */}
                   {tab === 'profile' && profile && (
-                    <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 space-y-4">
-                      <h2 className="m-0 text-lg font-black">Rider Details</h2>
+                    <section className="rounded-2xl border border-[#eadfd2] bg-white p-6 space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="m-0 text-lg font-black">Rider Profile &amp; Availability</h2>
+                          <p className="m-0 text-xs text-stone-500">
+                            Toggle your availability to receive pickup requests.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleOnline()}
+                          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                            isOnline
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              : 'bg-stone-200 text-stone-700 hover:bg-stone-300'
+                          }`}
+                        >
+                          <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-white animate-pulse' : 'bg-stone-500'}`} />
+                          {isOnline ? 'Online (Available)' : 'Offline'}
+                        </button>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                         <div className="p-3 rounded-xl bg-stone-50 border border-stone-200">
                           <span className="text-stone-400 block">Vehicle</span>

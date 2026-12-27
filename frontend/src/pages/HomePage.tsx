@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Bike, ChevronLeft, ChevronRight, MapPin, Search, Store } from 'lucide-react'
+import { ArrowRight, Bike, ChevronLeft, ChevronRight, MapPin, Search, Star, Store } from 'lucide-react'
 import type { Route } from '../App'
 import { getCategories, getRestaurants } from '../api/restaurants'
 import type { FoodCategory, Restaurant } from '../types/restaurant'
@@ -373,6 +373,56 @@ function RecommendedSection({ navigate }: { navigate: (to: Route) => void }) {
   )
 }
 
+function CustomerReviewsSection({ navigate }: { navigate: (to: Route) => void }) {
+  const [reviews, setReviews] = useState<
+    { id: number; customer_name: string; restaurant_name: string; restaurant_id: number; rating: number; comment: string; created_at: string }[]
+  >([])
+
+  useEffect(() => {
+    fetch('/api/v1/reviews/recent')
+      .then((r) => r.json())
+      .then((json: { data?: { reviews?: typeof reviews } }) => {
+        setReviews(json.data?.reviews ?? [])
+      })
+      .catch(() => {})
+  }, [])
+
+  if (reviews.length === 0) return null
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-8 pb-16">
+      <div className="mb-6">
+        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight m-0">What customers say</h2>
+        <p className="text-xs text-[var(--muted)] m-0 mt-1">Recent verified reviews from our community</p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {reviews.map((rv) => (
+          <div
+            key={rv.id}
+            onClick={() => navigate(`/restaurant/${rv.restaurant_id}`)}
+            className="rounded-2xl border border-[var(--line)] bg-white p-5 space-y-3 hover:border-[var(--brand)] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-sm text-[var(--ink)]">{rv.customer_name || 'Customer'}</strong>
+              <span className="inline-flex items-center gap-0.5 text-amber-500">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star key={i} size={13} fill={i < rv.rating ? 'currentColor' : 'none'} />
+                ))}
+              </span>
+            </div>
+            <p className="text-xs text-[var(--muted)] leading-relaxed m-0 line-clamp-3">
+              {rv.comment || 'Great food and service!'}
+            </p>
+            <p className="text-[11px] font-bold text-[var(--brand)] m-0">
+              {rv.restaurant_name}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 // main
 export function HomePage({ navigate }: { navigate: (to: Route) => void }) {
   const { coordinates, detectLocation } = useLocationContext()
@@ -394,6 +444,7 @@ export function HomePage({ navigate }: { navigate: (to: Route) => void }) {
       <RestaurantsSection restaurants={restaurants} loading={loading} navigate={navigate} detectLocation={detectLocation} />
       <HowItWorksSection />
       <PartnerSection />
+      <CustomerReviewsSection navigate={navigate} />
     </main>
   )
 }
